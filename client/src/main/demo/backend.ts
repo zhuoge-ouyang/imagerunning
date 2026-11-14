@@ -52,6 +52,8 @@ const WORKFLOW_ID = 'fitting.h3@1';
 const SIMULATED_RUN_MS = 3000;
 const OPTIMIZER_DELAY_MS = 1000;
 const OPTIMIZER_PROVIDER = '演示';
+/** 演示模式的云端优化不读真实服务配置，统一用这个假 id */
+const DEMO_PROFILE_ID = 'demo-profile';
 
 const DEMO_DEVICE: GpuDevice = { name: 'NVIDIA GeForce RTX 4070 Ti（演示）', vramTotalMB: 12282, vramFreeMB: 9000 };
 
@@ -480,7 +482,7 @@ export function createDemoBackend(store: MemoryProjectStore): MainBackend {
   async function suggestion(text: string, summaryZh: string, model: string): Promise<OptimizerSuggestion> {
     const started = Date.now();
     await sleep(OPTIMIZER_DELAY_MS);
-    return { text, summaryZh, provider: OPTIMIZER_PROVIDER, model, tookMs: Date.now() - started };
+    return { text, summaryZh, profileId: DEMO_PROFILE_ID, provider: OPTIMIZER_PROVIDER, model, tookMs: Date.now() - started };
   }
 
   return {
@@ -597,10 +599,20 @@ export function createDemoBackend(store: MemoryProjectStore): MainBackend {
       },
     },
     optimizer: {
-      test: async () => {
+      test: async (profileId) => {
         const started = Date.now();
         await sleep(OPTIMIZER_DELAY_MS);
-        return { ok: true, provider: OPTIMIZER_PROVIDER, model: 'demo-vision', tookMs: Date.now() - started };
+        return {
+          ok: true,
+          profileId: profileId ?? DEMO_PROFILE_ID,
+          provider: OPTIMIZER_PROVIDER,
+          model: 'demo-vision',
+          tookMs: Date.now() - started,
+        };
+      },
+      listModels: async () => {
+        await sleep(OPTIMIZER_DELAY_MS);
+        return ['demo-vision', 'demo-vision-mini', 'demo-text'];
       },
       describeGarment: async (projectId, garmentId, hint) => {
         const garment = await findGarment(projectId, garmentId);

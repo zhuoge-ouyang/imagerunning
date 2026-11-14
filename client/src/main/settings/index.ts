@@ -3,20 +3,27 @@
  *
  * - 设置保存在 userData/config.json：先写临时文件再改名，避免写一半损坏；
  * - config.json 损坏时改名为 config.json.corrupt，并改用默认值；
- * - API Key 用 Electron safeStorage 加密后单独存 userData/secrets.bin，界面永远拿不到明文。
+ * - API Key 按服务配置分别用 Electron safeStorage 加密，存在 userData/secrets.json（决策 D13）；
+ *   界面永远拿不到明文，设置里只有每个配置的 hasKey 标记。
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, safeStorage } from 'electron';
 import { makeError, StudioError } from '@shared/errors';
 import type { DeepPartial } from '@shared/ipc';
-import type { AppSettings } from '@shared/types';
+import type { AppSettings, Id } from '@shared/types';
 import { defaultDataDir, isDev, repoRootDir } from '../paths';
 import { defaultSettings, mergeSettings } from './pure';
 
 const CONFIG_FILE = 'config.json';
-const SECRETS_FILE = 'secrets.bin';
+const SECRETS_FILE = 'secrets.json';
+
+/** secrets.json：服务配置 id → safeStorage 加密结果（base64） */
+interface SecretsFile {
+  version: 1;
+  keys: Record<string, string>;
+}
 
 function configPath(): string {
   return join(app.getPath('userData'), CONFIG_FILE);
@@ -32,6 +39,10 @@ function describe(err: unknown): string {
 
 function isNotFound(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function ioError(message: string, file: string, err: unknown): StudioError {
@@ -75,6 +86,64 @@ export function currentDefaults(): AppSettings {
   return defaultSettings({ dataDir: defaultDataDir(), comfyInstallDir: defaultComfyInstallDir() });
 }
 
+/* ------------------------------------------------------------------ */
+/* 密钥文件                                                            */
+/* ------------------------------------------------------------------ */
+
+function emptySecrets(): SecretsFile {
+  return { version: 1, keys: {} };
+}
+
+async function readSecrets(): Promise<SecretsFile> {
+  const file = secretsPath();
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (err) {
+    if (isNotFound(err)) return emptySecrets();
+    throw ioError('读取已保存的 API Key 失败。', file, err);
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed) || !isRecord(parsed['keys'])) throw new Error('结构不符');
+    const keys: Record<string, string> = {};
+    for (const [id, value] of Object.entries(parsed['keys'])) {
+      if (typeof value !== 'string') throw new Error(`配置 ${id} 的密钥不是字符串`);
+      keys[id] = value;
+    }
+    return { version: 1, keys };
+  } catch (err) {
+    const corrupt = `${file}.corrupt`;
+    try {
+      await rename(file, corrupt);
+    } catch (renameErr) {
+      throw ioError('密钥文件已损坏，且无法改名备份。', file, renameErr);
+    }
+    console.warn(`[settings] ${file} 已损坏（${describe(err)}），已改名为 ${corrupt}；需要重新填写 API Key`);
+    return emptySecrets();
+  }
+}
+
+async function writeSecrets(secrets: SecretsFile): Promise<void> {
+  const file = secretsPath();
+  try {
+    await writeFileAtomic(file, `${JSON.stringify(secrets, null, 2)}\n`);
+  } catch (err) {
+    throw ioError('保存 API Key 失败。', file, err);
+  }
+}
+
+/** 每个服务配置的 hasKey 以密钥文件里是否有对应条目为准 */
+function applyKeyFlags(settings: AppSettings, secrets: SecretsFile): void {
+  for (const profile of settings.optimizer.profiles) {
+    profile.hasKey = Object.hasOwn(secrets.keys, profile.id);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 设置读写                                                            */
+/* ------------------------------------------------------------------ */
+
 let cached: AppSettings | null = null;
 let loading: Promise<AppSettings> | null = null;
 /** 写操作串行执行，避免并发写同一个文件 */
@@ -113,8 +182,7 @@ async function loadFromDisk(): Promise<AppSettings> {
       settings = currentDefaults();
     }
   }
-  // 是否已保存密钥以 secrets.bin 是否存在为准
-  settings.optimizer.hasKey = existsSync(secretsPath());
+  applyKeyFlags(settings, await readSecrets());
   return settings;
 }
 
@@ -149,28 +217,43 @@ export async function getSettings(): Promise<AppSettings> {
   return structuredClone(await ensureLoaded());
 }
 
+/**
+ * 合并保存设置。服务配置（optimizer.profiles）按整个数组替换；
+ * 被删除的配置，其密钥同时从 secrets.json 删除；hasKey 一律按密钥文件重新计算，界面传什么都不算数。
+ */
 export function updateSettings(patch: DeepPartial<AppSettings>): Promise<AppSettings> {
   return serialized(async () => {
     const current = await ensureLoaded();
     const next = mergeSettings(current, patch);
-    // hasKey 只由 setOptimizerKey 维护，界面不能直接改
-    next.optimizer.hasKey = current.optimizer.hasKey;
+    const secrets = await readSecrets();
+    const liveIds = new Set(next.optimizer.profiles.map((profile) => profile.id));
+    const staleIds = Object.keys(secrets.keys).filter((id) => !liveIds.has(id));
+    if (staleIds.length > 0) {
+      for (const id of staleIds) delete secrets.keys[id];
+      await writeSecrets(secrets);
+    }
+    applyKeyFlags(next, secrets);
     await persist(next);
     cached = next;
     return structuredClone(next);
   });
 }
 
-/** 只写不读：加密保存 API Key；null 表示清除 */
-export function setOptimizerKey(key: string | null): Promise<AppSettings> {
+/** 只写不读：给指定服务配置加密保存 API Key；null 表示清除 */
+export function setOptimizerKey(profileId: Id, key: string | null): Promise<AppSettings> {
   return serialized(async () => {
-    const file = secretsPath();
+    const current = await ensureLoaded();
+    if (typeof profileId !== 'string' || !current.optimizer.profiles.some((profile) => profile.id === profileId)) {
+      throw new StudioError(
+        makeError('INVALID_COMMAND', `setOptimizerKey 找不到服务配置：${String(profileId)}`, {
+          message: '找不到这个服务配置。',
+          recovery: '先保存服务配置，再填写 API Key。',
+        }),
+      );
+    }
+    const secrets = await readSecrets();
     if (key === null) {
-      try {
-        await rm(file, { force: true });
-      } catch (err) {
-        throw ioError('清除 API Key 失败。', file, err);
-      }
+      delete secrets.keys[profileId];
     } else {
       if (typeof key !== 'string' || key.trim() === '') {
         throw new StudioError(
@@ -181,38 +264,30 @@ export function setOptimizerKey(key: string | null): Promise<AppSettings> {
         );
       }
       if (!safeStorage.isEncryptionAvailable()) throw encryptionUnavailable();
-      try {
-        await writeFileAtomic(file, safeStorage.encryptString(key.trim()));
-      } catch (err) {
-        throw ioError('保存 API Key 失败。', file, err);
-      }
+      secrets.keys[profileId] = safeStorage.encryptString(key.trim()).toString('base64');
     }
-    const next = structuredClone(await ensureLoaded());
-    next.optimizer.hasKey = key !== null;
+    await writeSecrets(secrets);
+    const next = structuredClone(current);
+    applyKeyFlags(next, secrets);
     await persist(next);
     cached = next;
     return structuredClone(next);
   });
 }
 
-/** 内部函数（给 T10 用）：解密已保存的 API Key；没有保存时返回 null。不要暴露到 IPC */
-export async function getOptimizerKey(): Promise<string | null> {
-  const file = secretsPath();
-  let data: Buffer;
-  try {
-    data = await readFile(file);
-  } catch (err) {
-    if (isNotFound(err)) return null;
-    throw ioError('读取已保存的 API Key 失败。', file, err);
-  }
+/** 内部函数（给 T10 用）：解密指定服务配置的 API Key；没有保存时返回 null。不要暴露到 IPC，不要写日志 */
+export async function getOptimizerKey(profileId: Id): Promise<string | null> {
+  const secrets = await readSecrets();
+  const entry = secrets.keys[profileId];
+  if (!entry) return null;
   if (!safeStorage.isEncryptionAvailable()) throw encryptionUnavailable();
   try {
-    return safeStorage.decryptString(data);
+    return safeStorage.decryptString(Buffer.from(entry, 'base64'));
   } catch (err) {
     throw new StudioError(
-      makeError('UNKNOWN', `${file}\n${describe(err)}`, {
+      makeError('UNKNOWN', `${secretsPath()}（配置 ${profileId}）\n${describe(err)}`, {
         message: '已保存的 API Key 无法解密。',
-        recovery: '在「全局设置 › 提示词优化」里重新填写 API Key。',
+        recovery: '在「全局设置 › 提示词优化」里给这个服务配置重新填写 API Key。',
       }),
     );
   }

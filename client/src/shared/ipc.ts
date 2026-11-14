@@ -130,6 +130,9 @@ export interface OptimizerSuggestion {
   text: string;
   /** 给用户核对的中文摘要 */
   summaryZh: string;
+  /** 使用的服务配置 */
+  profileId: Id;
+  /** 服务配置的显示名，例如「ChatGPT（OpenAI 官方）」 */
   provider: string;
   model: string;
   tookMs: number;
@@ -137,6 +140,7 @@ export interface OptimizerSuggestion {
 
 export interface OptimizerTestResult {
   ok: true;
+  profileId: Id;
   provider: string;
   model: string;
   tookMs: number;
@@ -153,8 +157,11 @@ export interface GarmentStudioApi {
   settings: {
     get(): Promise<AppSettings>;
     update(patch: DeepPartial<AppSettings>): Promise<AppSettings>;
-    /** 只写不读：密钥用 safeStorage 加密保存，界面永远拿不到明文。传 null 表示清除 */
-    setOptimizerKey(key: string | null): Promise<AppSettings>;
+    /**
+     * 只写不读：给指定服务配置保存 API Key（safeStorage 加密，界面永远拿不到明文）。传 null 表示清除。
+     * 配置本身（名称、地址、模型）用 update({ optimizer: { profiles } }) 增删改；删除配置时主进程同时删掉它的密钥。
+     */
+    setOptimizerKey(profileId: Id, key: string | null): Promise<AppSettings>;
     pickDirectory(title: string, defaultPath?: string): Promise<string | null>;
   };
   projects: {
@@ -208,7 +215,10 @@ export interface GarmentStudioApi {
     release(occupantId: string, mode: 'free' | 'close', confirmed: true): Promise<GpuScan>;
   };
   optimizer: {
-    test(): Promise<OptimizerTestResult>;
+    /** 用一个极小的请求测试指定配置（不传则测试当前配置）：地址、密钥、模型、网络与代理是否可用 */
+    test(profileId?: Id): Promise<OptimizerTestResult>;
+    /** 从服务商获取可用的模型 id 列表，供界面选择 */
+    listModels(profileId: Id): Promise<string[]>;
     /** 看图写服装描述；hint 是用户写的中文要点，可为空 */
     describeGarment(projectId: Id, garmentId: GarmentId, hint: string): Promise<OptimizerSuggestion>;
     /** 把用户写的中文/零散描述润色成英文描述（不上传图片） */
@@ -269,6 +279,7 @@ export const IPC = {
   gpuScan: 'studio:gpu.scan',
   gpuRelease: 'studio:gpu.release',
   optimizerTest: 'studio:optimizer.test',
+  optimizerListModels: 'studio:optimizer.listModels',
   optimizerDescribeGarment: 'studio:optimizer.describeGarment',
   optimizerRefineText: 'studio:optimizer.refineText',
 } as const;

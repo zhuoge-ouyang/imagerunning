@@ -29,7 +29,7 @@ export function createRealBackend(): MainBackend {
     settings: {
       get: () => settingsService.getSettings(),
       update: (patch) => settingsService.updateSettings(patch),
-      setOptimizerKey: (key) => settingsService.setOptimizerKey(key),
+      setOptimizerKey: (profileId, key) => settingsService.setOptimizerKey(profileId, key),
       pickDirectory: (title, defaultPath) => settingsService.pickDirectory(title, defaultPath),
     },
     projects: {
@@ -74,7 +74,8 @@ export function createRealBackend(): MainBackend {
       release: (occupantId, mode, confirmed) => comfy.gpuRelease(occupantId, mode, confirmed),
     },
     optimizer: {
-      test: () => optimizer.test(),
+      test: (profileId) => optimizer.test(profileId),
+      listModels: (profileId) => optimizer.listModels(profileId),
       describeGarment: (projectId, garmentId, hint) => optimizer.describeGarment(projectId, garmentId, hint),
       refineText: (projectId, garmentId, text) => optimizer.refineText(projectId, garmentId, text),
     },

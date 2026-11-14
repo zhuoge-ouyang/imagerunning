@@ -47,6 +47,9 @@ export type ErrorCode =
   | 'OPTIMIZER_HTTP'
   | 'OPTIMIZER_TIMEOUT'
   | 'OPTIMIZER_BAD_OUTPUT'
+  | 'OPTIMIZER_NETWORK'
+  | 'OPTIMIZER_MODEL'
+  | 'OPTIMIZER_KIND_UNSUPPORTED'
   // 其他
   | 'NOT_IMPLEMENTED'
   | 'UNKNOWN';
@@ -158,7 +161,7 @@ export const ERROR_TEXT: Record<ErrorCode, { message: string; recovery: string }
   },
   OPTIMIZER_NOT_CONFIGURED: {
     message: '还没有配置提示词优化服务。',
-    recovery: '在「全局设置 › 提示词优化」里选择服务商、填写模型名和 API Key。',
+    recovery: '在「全局设置 › 提示词优化」里添加「ChatGPT（OpenAI 官方）」，填写 API Key，再从模型列表里选一个模型。',
   },
   OPTIMIZER_NOT_CONSENTED: {
     message: '上传图片到云端服务前需要你的同意。',
@@ -166,7 +169,8 @@ export const ERROR_TEXT: Record<ErrorCode, { message: string; recovery: string }
   },
   OPTIMIZER_AUTH: {
     message: '提示词优化服务拒绝了 API Key。',
-    recovery: '在设置里重新填写 API Key，并确认账户可用。',
+    recovery:
+      '在设置里重新填写 API Key，并确认账户可用。注意：OpenAI 的 API Key 要在 OpenAI 开发者平台（platform.openai.com）创建并单独计费，ChatGPT 会员订阅不包含 API 额度。',
   },
   OPTIMIZER_RATE_LIMIT: {
     message: '提示词优化服务限流或额度不足。',
@@ -183,6 +187,19 @@ export const ERROR_TEXT: Record<ErrorCode, { message: string; recovery: string }
   OPTIMIZER_BAD_OUTPUT: {
     message: '提示词优化服务返回的内容无法使用。',
     recovery: '重试一次；仍然失败时换一个模型。',
+  },
+  OPTIMIZER_NETWORK: {
+    message: '连接不上云端服务。',
+    recovery:
+      '检查网络。访问 OpenAI 一般需要代理：在「全局设置 › 提示词优化 › 代理」里确认是「跟随系统代理」且代理软件已开启，或手动填写代理地址。',
+  },
+  OPTIMIZER_MODEL: {
+    message: '所选模型不可用，或不支持图片输入。',
+    recovery: '点「获取模型列表」重新选择一个支持图片输入的模型。',
+  },
+  OPTIMIZER_KIND_UNSUPPORTED: {
+    message: '这种云端接口还没有接入。',
+    recovery: '目前只支持「ChatGPT（OpenAI 官方）」；其他服务商会在后续版本加入。',
   },
   NOT_IMPLEMENTED: {
     message: '这个功能还没有实现。',

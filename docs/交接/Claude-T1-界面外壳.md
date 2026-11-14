@@ -90,3 +90,18 @@ npm run dev:demo            # 演示模式窗口
   - 125% 和 150% 缩放下的界面。
 - `docs/报告/T1.md`：按协作规范模板写。逐条说明与设计稿的差异及原因，并列出 `features/*` 下为后续任务预留的组件及其属性（props）。
 - 完成后对用户说：「T1 已完成，报告在 docs/报告/T1.md，分支 task/T1-ui。」
+
+## 7. 变更记录
+
+### 2026-11-14 · 决策 D13：「提示词优化」改为多服务配置（开工后追加）
+
+`main` 已更新数据契约。请在工作树里执行 `git rebase main`，然后按下面的结构画全局设置弹窗里的「提示词优化」一组，**只做外观和演示数据，逻辑由 T10 接入**：
+
+- **服务配置列表**：来自 `settings.optimizer.profiles`，用单选指定当前配置（`activeProfileId`，可以选「不使用」）。每行显示名称、模型和「已设置密钥 / 未设置密钥」（`hasKey`）。
+- **添加配置**：从 `OPTIMIZER_PRESETS` 里选（首版只有「ChatGPT（OpenAI 官方）」）。添加后可以编辑名称和接口地址；可以删除。
+- **API Key**：只写输入框，已保存时显示「已设置」、不显示内容，有「清除」按钮。对应 `settings.setOptimizerKey(profileId, key | null)`。
+- **模型**：下拉框，旁边是「获取模型列表」按钮（`optimizer.listModels(profileId)`），以及「测试」按钮（`optimizer.test(profileId)`）。
+- **代理**：「跟随系统代理（默认）/ 不使用代理 / 手动」，选手动时填写地址（`optimizer.proxy`）。下面加一行小字：「只影响云端提示词优化，不影响本机 ComfyUI」。
+- **超时**：秒数（`optimizer.timeoutSec`）。
+
+演示模式下，`optimizer.listModels` 和 `optimizer.test` 都有假数据，可以直接调用。如果你已经按旧结构（`provider`、`baseUrl`、`model`、`hasKey` 放在 `optimizer` 下）画了这一组，按上面的结构改过来，并在报告里说明。

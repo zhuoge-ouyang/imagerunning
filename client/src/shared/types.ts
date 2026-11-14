@@ -530,7 +530,44 @@ export interface CompiledPrompt {
 /* 设置                                                                */
 /* ------------------------------------------------------------------ */
 
-export type OptimizerProvider = 'none' | 'openai_compatible' | 'anthropic';
+/**
+ * 云端提示词优化的接口类型（决策 D13）
+ * openai             OpenAI 官方 API（ChatGPT 同一家），走 Responses API。首版只启用这一种
+ * openai_compatible  兼容 OpenAI Chat Completions 的其他服务商（通义、豆包、Gemini 兼容接口、OpenRouter 等），之后按需启用
+ * anthropic          Anthropic Messages API（Claude），之后按需启用
+ */
+export type OptimizerApiKind = 'openai' | 'openai_compatible' | 'anthropic';
+
+/** 一个云端服务配置：可以保存多个、随时切换 */
+export interface OptimizerProfile {
+  id: Id;
+  /** 显示名，例如「ChatGPT（OpenAI 官方）」 */
+  name: string;
+  kind: OptimizerApiKind;
+  /** 接口地址，例如 https://api.openai.com/v1 */
+  baseUrl: string;
+  /** 模型 id：从「获取模型列表」里选，或手填 */
+  model: string;
+  /** 是否已保存密钥。密钥按配置分别用 safeStorage 加密保存；这里只是标记，由主进程维护，界面改不了 */
+  hasKey: boolean;
+  /** 第一次向这个服务商上传图片前是否已征得用户同意 */
+  uploadConsented: boolean;
+}
+
+/** 内置的服务预设（见 constants.ts 的 OPTIMIZER_PRESETS） */
+export interface OptimizerPreset {
+  kind: OptimizerApiKind;
+  name: string;
+  baseUrl: string;
+}
+
+/** 云端请求的代理设置：只影响云端提示词优化，不影响本机 ComfyUI */
+export interface OptimizerProxy {
+  /** system 跟随系统代理（默认）；direct 不走代理；manual 使用 url */
+  mode: 'system' | 'direct' | 'manual';
+  /** manual 时的代理地址，例如 http://127.0.0.1:7890 */
+  url: string;
+}
 
 export interface AppSettings {
   /** 任务数据目录 */
@@ -554,16 +591,14 @@ export interface AppSettings {
     checkOnStartup: boolean;
   };
   optimizer: {
-    provider: OptimizerProvider;
-    baseUrl: string;
-    model: string;
-    /** 密钥本身不在这里：用 Electron safeStorage 加密后单独保存 */
-    hasKey: boolean;
+    /** 已保存的云端服务配置 */
+    profiles: OptimizerProfile[];
+    /** 当前使用的配置；null 表示不使用提示词优化 */
+    activeProfileId: Id | null;
+    proxy: OptimizerProxy;
     /** 上传前把图片长边缩到这个尺寸以内 */
     maxImageEdge: number;
     timeoutSec: number;
-    /** 第一次上传图片前是否已确认过 */
-    uploadConsented: boolean;
   };
   export: {
     lastDir: string | null;

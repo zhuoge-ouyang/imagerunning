@@ -6,7 +6,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ANGLES, COMFY_DEFAULTS, EMPTY_CHECKLIST, LIMITS } from '@shared/constants';
+import { ANGLES, COMFY_DEFAULTS, EMPTY_CHECKLIST, LIMITS, OPTIMIZER_PRESETS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import { IPC } from '@shared/ipc';
 import { CONTRACT_VERSION, type Angle, type OutfitType, type PromptCompileInput } from '@shared/types';
@@ -89,12 +89,12 @@ describe('设置', () => {
     expect(base.comfy.args).toEqual([...COMFY_DEFAULTS.args]);
     expect(base.comfy.autoStart).toBe(false);
     expect(base.gpu).toEqual({ watchPorts: [8188], checkOnStartup: true });
-    expect(base.optimizer).toMatchObject({
-      provider: 'none',
-      hasKey: false,
+    expect(base.optimizer).toEqual({
+      profiles: [],
+      activeProfileId: null,
+      proxy: { mode: 'system', url: '' },
       maxImageEdge: LIMITS.optimizerMaxImageEdge,
       timeoutSec: 60,
-      uploadConsented: false,
     });
     expect(base.export).toEqual({ lastDir: null, naming: 'zh', keepMetadata: true });
     expect(defaultSettings({ dataDir: 'x', comfyInstallDir: '' }).comfy.pythonExe).toBe('');
@@ -108,15 +108,16 @@ describe('设置', () => {
         model: { steps: 8 },
       },
       gpu: { watchPorts: [8191] },
-      optimizer: { model: undefined, provider: 'anthropic' },
+      optimizer: { proxy: { mode: 'manual', url: ' http://127.0.0.1:7890 ' }, timeoutSec: undefined },
     });
     expect(merged.comfy.url).toBe('http://127.0.0.1:9000');
     expect(merged.comfy.installDir).toBe(base.comfy.installDir);
     expect(merged.comfy.args).toEqual(['--port', '9000']);
     expect(merged.comfy.model).toEqual({ ...base.comfy.model, steps: 8 });
     expect(merged.gpu).toEqual({ watchPorts: [8191], checkOnStartup: true });
-    expect(merged.optimizer.model).toBe('');
-    expect(merged.optimizer.provider).toBe('anthropic');
+    expect(merged.optimizer.proxy).toEqual({ mode: 'manual', url: 'http://127.0.0.1:7890' });
+    expect(merged.optimizer.timeoutSec).toBe(60);
+    expect(base.optimizer.proxy).toEqual({ mode: 'system', url: '' });
     expect(base.comfy.url).toBe(COMFY_DEFAULTS.url);
     expect(base.gpu.watchPorts).toEqual([8188]);
     expect(mergeSettings(base, {}).comfy.args).not.toContain('--auto-launch');
@@ -124,6 +125,34 @@ describe('设置', () => {
 
   it('mergeSettings：结构不符时抛 StudioError', () => {
     expect(() => mergeSettings(base, { comfy: 'oops' } as never)).toThrow(StudioError);
+  });
+
+  it('多服务配置（D13）：保存配置、当前配置必须存在、丢弃旧版字段、非法值报错', () => {
+    const preset = OPTIMIZER_PRESETS[0]!;
+    expect(preset.kind).toBe('openai');
+    const chatgpt = { id: 'p1', name: preset.name, kind: preset.kind, baseUrl: preset.baseUrl, model: ' gpt-x ', hasKey: false, uploadConsented: false };
+    const merged = mergeSettings(base, { optimizer: { profiles: [chatgpt], activeProfileId: 'p1' } });
+    expect(merged.optimizer.profiles).toEqual([{ ...chatgpt, model: 'gpt-x' }]);
+    expect(merged.optimizer.activeProfileId).toBe('p1');
+
+    // 当前配置指向不存在的配置时置为 null；删除配置后同理
+    expect(mergeSettings(base, { optimizer: { profiles: [chatgpt], activeProfileId: 'nope' } }).optimizer.activeProfileId).toBeNull();
+    expect(mergeSettings(merged, { optimizer: { profiles: [] } }).optimizer.activeProfileId).toBeNull();
+
+    // 旧版单服务字段被丢弃，不报错
+    const legacy = mergeSettings(base, {
+      optimizer: { provider: 'none', baseUrl: '', model: '', hasKey: false, uploadConsented: false },
+    } as never);
+    expect(Object.keys(legacy.optimizer).sort()).toEqual(['activeProfileId', 'maxImageEdge', 'profiles', 'proxy', 'timeoutSec']);
+
+    // 非法值一律报错，不静默改值
+    const bad = (optimizer: unknown) => () => mergeSettings(base, { optimizer } as never);
+    expect(bad({ profiles: [{ ...chatgpt, kind: 'foo' }] })).toThrow(StudioError);
+    expect(bad({ profiles: [chatgpt, { ...chatgpt }] })).toThrow(StudioError);
+    expect(bad({ profiles: [{ ...chatgpt, name: ' ' }] })).toThrow(StudioError);
+    expect(bad({ profiles: 'p1' })).toThrow(StudioError);
+    expect(bad({ proxy: { mode: 'bogus' } })).toThrow(StudioError);
+    expect(bad({ timeoutSec: -1 })).toThrow(StudioError);
   });
 });
 

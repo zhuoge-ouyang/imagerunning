@@ -7,6 +7,8 @@ import type {
   GarmentId,
   GarmentRole,
   ModelConfig,
+  OptimizerApiKind,
+  OptimizerPreset,
   OutfitType,
   ReviewChecklist,
   ViewSlot,
@@ -130,6 +132,19 @@ export const LIMITS = {
   /** 云端优化上传前的图片长边上限 */
   optimizerMaxImageEdge: 1536,
 } as const;
+
+/**
+ * 内置的云端服务预设（决策 D13）。首版只有 ChatGPT（OpenAI 官方）；
+ * 以后增加服务商：在这里加预设，并把对应的接口类型加进 OPTIMIZER_ENABLED_KINDS。
+ */
+export const OPTIMIZER_PRESETS: readonly OptimizerPreset[] = [
+  { kind: 'openai', name: 'ChatGPT（OpenAI 官方）', baseUrl: 'https://api.openai.com/v1' },
+];
+
+/** 已接入的接口类型；其余类型的配置可以保存，但调用时返回 OPTIMIZER_KIND_UNSUPPORTED */
+export const OPTIMIZER_ENABLED_KINDS: readonly OptimizerApiKind[] = ['openai'];
+
+export const OPTIMIZER_API_KINDS: readonly OptimizerApiKind[] = ['openai', 'openai_compatible', 'anthropic'];
 
 export const EMPTY_CHECKLIST: ReviewChecklist = {
   person: null,
