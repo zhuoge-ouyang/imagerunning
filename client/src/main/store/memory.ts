@@ -3,7 +3,8 @@
  *
  * - 任务只保存在内存里，进程退出即丢失；
  * - 素材文件写到 <系统临时目录>/garment-studio-memory/<projectId>/assets/<sha256>.<ext>（rootDir 可改根目录）；
- * - electron 与 sharp 都在用到时才加载：单测里只要不调用剪贴板和文件选择框，就不需要 electron。
+ * - electron 与 sharp 都在用到时才加载：单测里只要不调用剪贴板和文件选择框，就不需要 electron；
+ * - 可选的变更回调（onProjectChange / onListChange）供演示模式向界面广播 project:changed 与 projects:listChanged。
  */
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -42,6 +43,10 @@ const PROJECT_ID_PATTERN = /^[0-9A-Za-z_-]{1,64}$/;
 export interface MemoryStoreOptions {
   /** 素材文件根目录，默认 <系统临时目录>/garment-studio-memory */
   rootDir?: string;
+  /** 任务内容变化之后调用（新建、改名、复制、编辑、mutate、导入、保存生成结果），收到的是深拷贝 */
+  onProjectChange?(project: Project): void;
+  /** 任务列表可能变化之后调用（上述操作与删除任务） */
+  onListChange?(): void;
 }
 
 function nowIso(): string {
@@ -124,11 +129,26 @@ function referencedAssets(project: Project): Set<Sha256> {
 export class MemoryProjectStore implements ProjectStore {
   private readonly projects = new Map<Id, Project>();
   private readonly rootDir: string;
+  private readonly onProjectChange: ((project: Project) => void) | undefined;
+  private readonly onListChange: (() => void) | undefined;
 
   /** initial：初始任务（演示数据），会被深拷贝 */
   constructor(initial: Project[] = [], options: MemoryStoreOptions = {}) {
     this.rootDir = options.rootDir ?? join(tmpdir(), 'garment-studio-memory');
+    this.onProjectChange = options.onProjectChange;
+    this.onListChange = options.onListChange;
     for (const project of initial) this.projects.set(project.id, structuredClone(project));
+  }
+
+  /** 变更通知：projectId 为 null 表示只有列表变化（删除任务）；回调出错只记日志，不影响存储操作本身 */
+  private notify(projectId: Id | null): void {
+    try {
+      const project = projectId === null ? undefined : this.projects.get(projectId);
+      if (project) this.onProjectChange?.(structuredClone(project));
+      this.onListChange?.();
+    } catch (err) {
+      console.warn('[memory-store] 变更回调出错：', describe(err));
+    }
   }
 
   async list(): Promise<ProjectSummary[]> {
@@ -144,6 +164,7 @@ export class MemoryProjectStore implements ProjectStore {
       nowIso(),
     );
     this.projects.set(project.id, project);
+    this.notify(project.id);
     return structuredClone(project);
   }
 
@@ -173,6 +194,7 @@ export class MemoryProjectStore implements ProjectStore {
       copy.assets[assetId] = structuredClone(asset);
     }
     this.projects.set(copy.id, copy);
+    this.notify(copy.id);
     return structuredClone(copy);
   }
 
@@ -196,6 +218,7 @@ export class MemoryProjectStore implements ProjectStore {
       throw new StudioError(makeError('PROJECT_IO', `删除 ${dir} 失败：${describe(err)}`));
     }
     this.projects.delete(id);
+    this.notify(null);
   }
 
   async applyEdit(id: Id, command: EditCommand): Promise<Project> {
@@ -209,6 +232,8 @@ export class MemoryProjectStore implements ProjectStore {
     if (draft.id !== id) throw invalidCommand('不能修改任务 id');
     draft.updatedAt = nowIso();
     this.projects.set(id, draft);
+    // rename 与 applyEdit 都经过这里，各通知一次
+    this.notify(id);
     return structuredClone(draft);
   }
 
@@ -245,6 +270,7 @@ export class MemoryProjectStore implements ProjectStore {
         result.errors.push(toAppError(err));
       }
     }
+    if (result.assets.length > 0) this.notify(id);
     return result;
   }
 
@@ -259,6 +285,7 @@ export class MemoryProjectStore implements ProjectStore {
     const data = new Uint8Array(await blob.arrayBuffer());
     if (data.byteLength === 0) throw new StudioError(makeError('CLIPBOARD_EMPTY'));
     const asset = await this.storeAsset(id, data, { type: 'paste' }, '剪贴板图片');
+    this.notify(id);
     return { assets: [asset], warnings: [], errors: [] };
   }
 
@@ -266,11 +293,14 @@ export class MemoryProjectStore implements ProjectStore {
     this.mustGet(id);
     const name = typeof fileName === 'string' && fileName.trim() ? basename(fileName.trim()) : '未命名图片';
     const asset = await this.storeAsset(id, data, { type: 'import', fileName: name }, name);
+    this.notify(id);
     return { assets: [asset], warnings: [], errors: [] };
   }
 
   async saveGeneratedAsset(id: Id, data: Uint8Array, origin: AssetOrigin): Promise<Asset> {
-    return this.storeAsset(id, data, origin, '生成结果');
+    const asset = await this.storeAsset(id, data, origin, '生成结果');
+    this.notify(id);
+    return asset;
   }
 
   /** 内存版没有缩略图：thumb 也直接返回原图路径 */

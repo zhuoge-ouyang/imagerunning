@@ -1,11 +1,15 @@
 /**
- * 主进程入口（T0 第 2 段：素材协议、IPC 与各工作包门面；演示样例数据在第 3 段加入）
+ * 主进程入口（T0：素材协议、IPC 与各工作包门面；演示模式使用内存存储与样例任务）
  */
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu } from 'electron';
-import { createRealBackend } from './backend';
+import { createRealBackend, type MainBackend } from './backend';
+import { createDemoBackend } from './demo/backend';
+import { seedDemoProjects } from './demo/data';
+import { broadcast } from './ipc/events';
 import { registerIpc } from './ipc/register';
-import { devUserDataDir, isDemo } from './paths';
+import { devUserDataDir, isDemo, resourcesDir } from './paths';
 import { handleAssetProtocol, registerAssetSchemePrivileges } from './protocol';
 import { setStore } from './store';
 import { MemoryProjectStore } from './store/memory';
@@ -31,6 +35,28 @@ function reportLoadFailure(target: string, error: unknown): void {
     `无法加载界面：${target}\n原因：${describeError(error)}\n\n` +
       '开发时请确认 npm run dev 仍在运行；直接启动构建产物前请先执行 npm run build。',
   );
+}
+
+/**
+ * 演示模式：任务只存在内存里，不读写真实数据目录；样例任务来自 resources/demo。
+ * 素材文件写在系统临时目录，每次启动先清掉上次的（单实例锁保证没有别的实例在用）。
+ */
+async function setupDemoMode(): Promise<MainBackend> {
+  const rootDir = join(app.getPath('temp'), 'garment-studio-demo');
+  await rm(rootDir, { recursive: true, force: true });
+  const store: MemoryProjectStore = new MemoryProjectStore([], {
+    rootDir,
+    onProjectChange: (project) => broadcast('project:changed', { project }),
+    onListChange: () => {
+      store.list().then(
+        (projects) => broadcast('projects:listChanged', { projects }),
+        (error: unknown) => console.warn('[demo] 读取任务列表失败：', describeError(error)),
+      );
+    },
+  });
+  await seedDemoProjects(store, join(resourcesDir(), 'demo'));
+  setStore(store);
+  return createDemoBackend(store);
 }
 
 function createMainWindow(): BrowserWindow {
@@ -89,14 +115,12 @@ if (!app.requestSingleInstanceLock()) {
 
   app
     .whenReady()
-    .then(() => {
+    .then(async () => {
       handleAssetProtocol();
-      if (isDemo()) {
-        // 演示模式：任务只存在内存里，不读写真实数据目录（样例数据在 T0 第 3 段加入）
-        setStore(new MemoryProjectStore([]));
-      }
+      // 演示数据必须在建窗口之前准备好：界面一加载就会读任务列表
+      const backend = isDemo() ? await setupDemoMode() : createRealBackend();
       // 每个 IPC 通道都必须有对应的后端函数；缺失时这里直接抛错，由下面的 catch 报告
-      registerIpc(createRealBackend());
+      registerIpc(backend);
       createMainWindow();
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
