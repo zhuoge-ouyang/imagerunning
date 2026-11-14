@@ -1,0 +1,360 @@
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { Download, Plus } from 'lucide-react';
+import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS } from '@shared/constants';
+import { makeError, StudioError } from '@shared/errors';
+import type { DeepPartial, EditCommand, OptimizerSuggestion } from '@shared/ipc';
+import type { Angle, AppSettings, GpuScan, Id, OutfitType, Project, TemplateSummary } from '@shared/types';
+import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
+import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
+import { GpuDialog } from '../features/connection/GpuDialog';
+import { SettingsDialog } from '../features/connection/SettingsDialog';
+import { PromptPanel, type PromptTab } from '../features/prompt/PromptPanel';
+import { Comparison } from '../features/review/Comparison';
+import { PreviewCard } from '../features/review/PreviewCard';
+import { TopBar } from '../layout/TopBar';
+import styles from '../layout/workbench.module.css';
+import { activateProject, connectWorkbench, openProject, reportFailure, showProject, useWorkbench } from '../state/workbench';
+import { DemoPreview, type DemoScene } from './DemoPreview';
+import { ProjectDialog } from './ProjectDialog';
+import { useProjectSpecs } from './useProjectSpecs';
+import dialogs from './dialogs.module.css';
+
+type Modal =
+  | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' | 'final' }
+  | { type: 'confirm'; title: string; description: string; action: string; run: () => void }
+  | { type: 'image'; src: string; label: string }
+  | { type: 'templates'; title: string; items: TemplateSummary[] }
+  | { type: 'optimizer'; suggestion: OptimizerSuggestion };
+
+function previewApproved(project: Project): Project {
+  // This presentation-only scene reuses the seeded pictures. It does not write approval or results.
+  const first = project.angles.front.selectedResultId;
+  if (!first || !project.results[first]) return project;
+  const back = project.angles.back;
+  const selectedResultId = back.selectedResultId ?? 'demo-approved-back';
+  const result = project.results[first];
+  return {
+    ...project,
+    results: back.selectedResultId ? project.results : {
+      ...project.results,
+      [selectedResultId]: { ...result, id: selectedResultId, angle: 'back' },
+    },
+    angles: {
+      front: { ...project.angles.front, review: 'approved' },
+      side: { ...project.angles.side, review: 'approved' },
+      back: { ...back, selectedResultId, review: 'approved' },
+    },
+  };
+}
+
+export function Workbench() {
+  const { project: opened, projects, opening, angle, slot, info, settings, queue, progress, connection, failure,
+    initialized, gpuScan, selectAngle, selectSlot } = useWorkbench();
+  const [modal, setModal] = useState<Modal | null>(null);
+  const [commonTab, setCommonTab] = useState(false);
+  const [promptHeight, setPromptHeight] = useState(142);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const blockerId = useId();
+  const [demoJob, setDemoJob] = useState<{ projectId: Id; id: Id }>();
+  const [approvedSceneId, setApprovedSceneId] = useState<Id>();
+  const [emptySceneId, setEmptySceneId] = useState<Id>();
+  const demo = info?.demo === true;
+  const approvedScene = opened !== null && opened.id === approvedSceneId;
+  const project = useMemo(() => opened && approvedScene ? previewApproved(opened) : opened, [opened, approvedScene]);
+  const activity = queue.items.filter((item) => item.projectId === opened?.id)
+    .map(({ jobId, status }) => `${jobId}:${status}`).join(',');
+  const specs = useProjectSpecs(opened, initialized, activity);
+  const ready = specs?.readiness?.readyAngles ?? [];
+  const blockers = ANGLES.flatMap((item) => specs?.readiness?.angles[item].blockers ?? []);
+  const actualDemoJob = demoJob?.projectId === opened?.id && demoJob ? opened?.jobs[demoJob.id] : undefined;
+
+  useEffect(connectWorkbench, []);
+  useEffect(() => { setCommonTab(false); }, [opened?.id, angle]);
+
+  const dismissFailure = () => useWorkbench.setState({ failure: null });
+  const close = () => { setModal(null); dismissFailure(); };
+  const open = (next: Modal) => { dismissFailure(); setModal(next); };
+
+  async function run(title: string, action: () => Promise<void>) {
+    if (busy) return;
+    dismissFailure();
+    setBusy(true);
+    try { await action(); } catch (error) { reportFailure(title, error); }
+    finally { setBusy(false); }
+  }
+
+  function changeAngle(next: Angle) {
+    setCommonTab(false);
+    selectAngle(next);
+  }
+
+  useEffect(() => {
+    function shortcuts(event: KeyboardEvent) {
+      if (modal || gpuScan || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
+          event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, summary, [contenteditable="true"], [role="separator"]')) return;
+      const index = ['1', '2', '3'].indexOf(event.key);
+      if (index >= 0) {
+        event.preventDefault();
+        setCommonTab(false);
+        selectAngle(ANGLES[index]);
+      }
+      if (event.key === ' ' && project) {
+        event.preventDefault();
+        setModal({ type: 'compare' });
+      }
+      // A, R, Ctrl+Enter and Ctrl+V are reserved for T7, T3 and T2.
+    }
+    window.addEventListener('keydown', shortcuts);
+    return () => window.removeEventListener('keydown', shortcuts);
+  }, [modal, gpuScan, project, selectAngle]);
+
+  function switchProject(id: Id) {
+    setApprovedSceneId(undefined);
+    setCommonTab(false);
+    dismissFailure();
+    return openProject(id);
+  }
+
+  function edit(command: EditCommand) {
+    if (opened) void run('更新任务失败', async () => { await window.api.edit.apply(opened.id, command); });
+  }
+
+  function changeOutfit(outfit: OutfitType) {
+    if (!opened || opened.outfitType === outfit) return;
+    const apply = () => { setApprovedSceneId(undefined); edit({ type: 'setOutfitType', outfitType: outfit }); };
+    if (DOUBLE_OUTFITS.includes(opened.outfitType) && !DOUBLE_OUTFITS.includes(outfit)) {
+      open({ type: 'confirm', title: '切换为单件', description: '切换后将移除服装 B 的槽位设置。已导入的素材文件仍保留。',
+        action: '切换为单件', run: apply });
+    } else apply();
+  }
+
+  function enqueue(target: Project, angles: Angle[], simulateBack = false) {
+    return window.api.generation.enqueue(target.id, { kind: 'fitting', angles, ...(simulateBack && { candidates: 1 }) });
+  }
+
+  function generate(angles: Angle[]) {
+    if (!opened || !angles.length) return;
+    function submit(target: Project) {
+      setApprovedSceneId(undefined);
+      void run('生成请求失败', async () => { await enqueue(target, angles); });
+    }
+    const target = opened;
+    if (angles.some((item) => target.angles[item].review === 'approved')) {
+      open({ type: 'confirm', title: '重新生成已通过的角度', description: '新结果到达后，该角度会回到待审核。',
+        action: '重新生成', run: () => submit(target) });
+    } else submit(target);
+  }
+
+  async function exportPng(target: Project) {
+    const angles = ANGLES.filter((item) => target.angles[item].enabled && target.angles[item].review === 'approved');
+    await window.api.exporter.run(target.id, { angles, dir: null, contactSheet: false, allowUnapproved: false });
+  }
+
+  function showTemplates(kind: 'fitting' | 'output') {
+    void run('读取模板失败', async () => {
+      const templates = await window.api.templates.list();
+      open({ type: 'templates', title: kind === 'fitting' ? '换装模板' : '出片模板',
+        items: templates.filter((item) => item.kind === kind &&
+          (item.outfitTypes === null || (project && item.outfitTypes.includes(project.outfitType)))) });
+    });
+  }
+
+  function optimize() {
+    const garment = opened?.garments[0];
+    if (!opened || !garment) return;
+    if (!demo) { unavailable('AI 优化', 'T10'); return; }
+    void run('AI 优化失败', async () => {
+      const suggestion = await window.api.optimizer.describeGarment(opened.id, garment.id, '');
+      open({ type: 'optimizer', suggestion });
+    });
+  }
+
+  function unavailable(title: string, task: string) {
+    reportFailure(title, new StudioError(makeError('NOT_IMPLEMENTED', `由 ${task} 接入。`)));
+  }
+
+  function checkConnection() {
+    void run('测试连接失败', async () => {
+      const connection = await window.api.comfy.check();
+      useWorkbench.setState({ connection });
+    });
+  }
+
+  async function checkGpu() {
+    const gpuScan = await window.api.gpu.scan();
+    useWorkbench.setState({ gpuScan });
+  }
+
+  function saveSettings(patch: DeepPartial<AppSettings>) {
+    void run('保存设置失败', async () => {
+      const next = await window.api.settings.update(patch);
+      if (next.comfy.url !== settings?.comfy.url) useWorkbench.setState({ connection: null });
+      useWorkbench.setState({ settings: next });
+      close();
+      setNotice('设置已保存');
+    });
+  }
+
+  function releaseGpu(ids: Id[], mode: 'free' | 'close') {
+    if (!demo) return;
+    void run('处理显存占用失败', async () => {
+      for (const id of ids) {
+        const scan: GpuScan = await window.api.gpu.release(id, mode, true);
+        useWorkbench.setState({ gpuScan: scan });
+      }
+    });
+  }
+
+  async function sampleProject(type: 'design' | 'double') {
+    const sample = projects.find(({ name, outfitType }) => type === 'design'
+      ? name === '白蓝连衣裙（演示）' : outfitType === 'top+pants' && name === '丝绒上衣 + 牛仔短裤（演示）');
+    if (!sample) throw new StudioError(makeError('PROJECT_NOT_FOUND', '未找到预置演示任务'));
+    const target = await window.api.projects.open(sample.id);
+    showProject(target);
+    return target;
+  }
+
+  async function simulateBack(target: Project) {
+    const [job] = await enqueue(target, ['back'], true);
+    if (job) setDemoJob({ projectId: target.id, id: job.id });
+  }
+
+  function selectScene(scene: DemoScene) {
+    setApprovedSceneId(undefined);
+    setCommonTab(false);
+    if (scene === 'new' || scene === 'settings') { open({ type: scene }); return; }
+    void run('打开演示状态失败', async () => {
+      if (scene === 'gpu') { await checkGpu(); return; }
+      if (scene === 'empty') {
+        const target = emptySceneId ? await window.api.projects.open(emptySceneId)
+          : await window.api.projects.create({ name: '空任务（演示）', outfitType: 'dress' });
+        setEmptySceneId(target.id);
+        showProject(target);
+        return;
+      }
+      const target = await sampleProject(scene === 'double' ? 'double' : 'design');
+      switch (scene) {
+        case 'approved': setApprovedSceneId(target.id); break;
+        case 'running': await simulateBack(target); break;
+        case 'error': await exportPng(target); break;
+        case 'compare': open({ type: 'compare' }); break;
+        case 'duplicate': open({ type: 'duplicate' }); break;
+      }
+    });
+  }
+
+  function selectTab(tab: PromptTab) {
+    if (tab === 'common') setCommonTab(true);
+    else changeAngle(tab);
+  }
+
+  const preview = <DemoPreview onScene={selectScene} busy={busy || !initialized} onGenerateBack={() => {
+    if (!opened) return;
+    setApprovedSceneId(undefined);
+    const target = opened;
+    void run('模拟生成失败', () => simulateBack(target));
+  }} />;
+  const forModal = gpuScan || modal ? failure : null;
+  let overlay: ReactNode = null;
+  if (gpuScan) {
+    overlay = <GpuDialog scan={gpuScan} demo={demo} busy={busy} failure={forModal} onRelease={releaseGpu}
+      close={() => { dismissFailure(); useWorkbench.setState({ gpuScan: null }); }} />;
+  } else if (modal?.type === 'settings' && settings) {
+    overlay = <SettingsDialog settings={settings} connection={connection} failure={forModal} busy={busy} close={close}
+      onCheck={checkConnection} onScan={() => void run('检查显存失败', checkGpu)} onSave={saveSettings} />;
+  } else if (modal?.type === 'new') {
+    overlay = <ProjectDialog key="new" close={close} busy={busy} failure={forModal} onCreate={(input) =>
+      void run('新建任务失败', async () => { setApprovedSceneId(undefined); const project = await window.api.projects.create(input); close(); await activateProject(project); })} />;
+  } else if (modal?.type === 'duplicate' && opened) {
+    overlay = <ProjectDialog key="duplicate" close={close} busy={busy} failure={forModal} existingName={opened.name} onDuplicate={(input) =>
+      void run('复制任务失败', async () => { setApprovedSceneId(undefined); const project = await window.api.projects.duplicate(opened.id, input); close(); await activateProject(project); })} />;
+  } else if (modal?.type === 'confirm') {
+    overlay = <ConfirmDialog title={modal.title} action={modal.action} onConfirm={() => { close(); modal.run(); }}
+      onClose={close}>{modal.description}</ConfirmDialog>;
+  } else if (modal?.type === 'compare' && project) {
+    overlay = <Dialog title="全屏对照" close={close} wide><Comparison project={project} angle={angle} preview={specs?.previews[angle]} /></Dialog>;
+  } else if (modal?.type === 'image') {
+    overlay = <Dialog title={modal.label} close={close}><ReferenceInspection src={modal.src} label={modal.label} /></Dialog>;
+  } else if (modal?.type === 'final') {
+    const spec = specs?.previews[angle];
+    overlay = <Dialog title={`最终提示词 · ${ANGLE_LABEL[angle]}`} close={close}>
+      {spec ? <><pre className={dialogs.finalText}>{spec.prompt || '暂无提示词'}</pre>
+        {spec.inputs.length > 0 && <ul className={dialogs.templateList}>
+          {spec.inputs.map(({ picture, label }) => <li key={picture}>P{picture} · {label}</li>)}
+        </ul>}</> : <p>当前角度暂无可预览的提示词。</p>}
+    </Dialog>;
+  } else if (modal?.type === 'templates') {
+    overlay = <Dialog title={modal.title} close={close}>
+      {modal.items.length ? <ul className={dialogs.templateList}>
+        {modal.items.map(({ id, name }) => <li key={id}>{name}</li>)}
+      </ul> : <p>当前品类暂无可用模板。</p>}
+    </Dialog>;
+  } else if (modal?.type === 'optimizer') {
+    overlay = <Dialog title="AI 优化建议" close={close}>
+      <p>{modal.suggestion.summaryZh}</p><pre className={dialogs.finalText}>{modal.suggestion.text}</pre>
+    </Dialog>;
+  }
+
+  return <div className={styles.shell}>
+    <TopBar project={project} projects={projects} opening={opening} connection={connection} queue={queue} demo={demo}
+      preview={preview} onOpen={(id) => void switchProject(id)} onNew={() => open({ type: 'new' })}
+      onDuplicate={() => open({ type: 'duplicate' })} onOutfit={changeOutfit} onSettings={() => {
+        if (settings) open({ type: 'settings' });
+      }} />
+    {project ? <main className={styles.main}>
+      <ReferenceMatrix key={project.id} project={project} selected={slot} onSelect={selectSlot}
+        onImport={() => unavailable('导入素材', 'T2')} onAddRef={() => unavailable('添加参考', 'T2')}
+        onInspect={(src, label) => open({ type: 'image', src, label })} />
+      <section className={styles.workspace} aria-label="试穿工作区">
+        <div className={styles.previews}>
+          {ANGLES.map((item) => {
+            const state = project.angles[item];
+            const result = state.selectedResultId ? project.results[state.selectedResultId] : undefined;
+            const savedJob = result ? project.jobs[result.jobId] : undefined;
+            const resultJob = savedJob?.spec.angle === item ? savedJob : undefined;
+            const candidates = (resultJob?.resultIds ?? []).flatMap((id) => project.results[id] ? [project.results[id]] : []);
+            const job = queue.items.find((entry) => entry.projectId === project.id && entry.angle === item && entry.kind === 'fitting' &&
+              (entry.status === 'queued' || entry.status === 'preparing' || entry.status === 'running'));
+            return <PreviewCard key={item} angle={item} projectId={project.id} active={angle === item} angleState={state}
+              readiness={specs?.readiness?.angles[item]} preview={specs?.previews[item]} result={result} resultSpec={resultJob?.spec}
+              job={job && { ...job, progress: progress[job.jobId] ?? job.progress }} candidates={candidates}
+              onSelect={() => changeAngle(item)}
+              onCandidate={(id) => { setApprovedSceneId(undefined); edit({ type: 'selectResult', angle: item, resultId: id }); }}
+              onApprove={() => edit({ type: 'setReview', angle: item, review: 'approved' })} onRegenerate={() => generate([item])}
+              onCancel={(id) => void run('取消作业失败', () => window.api.generation.cancel(id))}
+              onCompare={() => { changeAngle(item); open({ type: 'compare' }); }} />;
+          })}
+        </div>
+        <PromptPanel prompt={project.prompt} tab={commonTab ? 'common' : angle} height={promptHeight} onTab={selectTab}
+          onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))}
+          onTemplate={showTemplates} onOptimize={optimize} onFinal={() => open({ type: 'final' })} />
+        <div className={styles.bottom}>
+          {actualDemoJob && <span data-testid="gen-status" className={styles.srOnly} role="status">
+            {actualDemoJob.status === 'done' ? '背面已完成' : actualDemoJob.status === 'running' ? '背面生成中'
+              : actualDemoJob.status === 'failed' ? '背面生成失败' : actualDemoJob.status === 'canceled' ? '背面生成已取消' : '背面排队'}
+          </span>}
+          <div className={styles.generate} tabIndex={blockers.length ? 0 : undefined} aria-describedby={blockers.length ? blockerId : undefined}>
+            <Button variant="primary" disabled={busy || !ready.length} onClick={() => generate(ready)}>
+              {ready.length > 0 && ready.length < ANGLES.length ? `生成已就绪的 ${ready.length} 个角度` : '生成试穿三视图'}
+            </Button>
+            {blockers.length > 0 && <div className={styles.blockers} id={blockerId} role="tooltip"><strong>生成条件</strong><ul>
+              {blockers.map((blocker, index) => <li key={index}>{blocker.message}</li>)}
+            </ul></div>}
+          </div>
+          <Button disabled={busy} onClick={() => void run('导出 PNG 失败', () => exportPng(opened ?? project))}><Download size={18} />导出 PNG</Button>
+        </div>
+      </section>
+    </main> : <main className={`${styles.main} ${styles.emptyMain}`}>
+      <section>
+        <h2>{initialized ? '暂无任务' : '正在打开工作台…'}</h2>
+        {initialized && <Button variant="primary" onClick={() => open({ type: 'new' })}><Plus size={17} />新建任务</Button>}
+      </section>
+    </main>}
+    {((failure && !gpuScan && !modal) || notice) && <div className={`${styles.notification} ${styles.noticeStack}`}>
+      {failure && !gpuScan && !modal && <ErrorNotice {...failure} onClose={dismissFailure} />}
+      {notice && <Toast onClose={() => setNotice('')}>{notice}</Toast>}
+    </div>}
+    {overlay}
+  </div>;
+}

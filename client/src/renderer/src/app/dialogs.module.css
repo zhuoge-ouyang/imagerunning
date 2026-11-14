@@ -1,0 +1,22 @@
+.form { display: grid; gap: var(--space-3); }
+.form h3 { font-size: 20px; margin-bottom: 2px; }
+.field { display: grid; grid-template-columns: minmax(95px, 23%) minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.field input, .field select { min-height: 39px; width: 100%; }
+.connectionActions, .checkbox, .caution { display: flex; align-items: center; gap: var(--space-2); }
+.connectionActions { gap: var(--space-3); min-height: 38px; }
+.connected { color: var(--green); display: inline-flex; align-items: center; gap: var(--space-2); }
+.connectionDetails { color: var(--muted); }
+.connectionDetails p { overflow-wrap: anywhere; }
+.settingGroup { border-top: 1px solid var(--border); }
+.settingGroup > summary { display: flex; align-items: center; gap: 6px; min-height: 28px; padding-top: 3px; font-weight: 650; }
+.settingGroup[open] > summary { margin-bottom: var(--space-2); }
+.settingGroup[open] > summary svg { transform: rotate(90deg); }
+.settingGroup > summary::-webkit-details-marker { display: none; }
+.retention { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.retention label { display: flex; gap: var(--space-2); align-items: center; }
+.occupant { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.occupant small { margin-top: var(--space-1); color: var(--muted); display: block; }
+.caution { color: var(--amber); }
+.finalText { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--surface); padding: var(--space-3); border-radius: var(--radius); border: 1px solid var(--border); }
+.templateList { padding-left: 1.4rem; }
+.templateList li + li { margin-top: var(--space-2); }
