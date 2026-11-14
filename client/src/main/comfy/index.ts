@@ -1,38 +1,65 @@
-/**
- * ComfyUI 连接与显存占用门面（T3 实现）
- */
 import { makeError, StudioError } from '@shared/errors';
 import type { ConnectionReport, GpuScan } from '@shared/types';
-import { notImplemented } from '../util/notImplemented';
+import { broadcast } from '../ipc/events';
+import { getSettings } from '../settings';
+import { inspectConnection } from './connection';
+import { releaseOccupant, scanGpu } from './gpu';
+import { ensureService, managesUrl, readLogTail, serializeProcessAction, stopManagedService } from './process';
 
-const OWNER = 'T3';
+let lastScan: GpuScan | null = null;
 
-/** 测试连接：服务、节点、模型 */
 export async function check(): Promise<ConnectionReport> {
-  return notImplemented('comfy.check', OWNER);
+  const { comfy } = await getSettings();
+  const report = await inspectConnection(comfy.url, comfy.model, managesUrl(comfy.url));
+  broadcast('comfy:status', report);
+  return report;
 }
 
-/** 启动本地 ComfyUI（启动参数永远不含 --auto-launch） */
 export async function start(): Promise<ConnectionReport> {
-  return notImplemented('comfy.start', OWNER);
+  return serializeProcessAction(async () => {
+    const { comfy, dataDir } = await getSettings();
+    await ensureService(comfy, dataDir);
+    return check();
+  });
 }
 
-/** 只能停止由本软件启动的 ComfyUI */
 export async function stop(): Promise<void> {
-  return notImplemented('comfy.stop', OWNER);
+  await serializeProcessAction(async () => {
+    await stopManagedService();
+    await check();
+  });
 }
 
-export async function logTail(_lines: number): Promise<string> {
-  return notImplemented('comfy.logTail', OWNER);
+export async function logTail(lines: number): Promise<string> {
+  return readLogTail((await getSettings()).dataDir, lines);
 }
 
-/** 扫描其他占用显存的服务或进程（决策 D7） */
 export async function gpuScan(): Promise<GpuScan> {
-  return notImplemented('gpu.scan', OWNER);
+  lastScan = await scanGpu(await getSettings());
+  if (lastScan.occupants.length) broadcast('gpu:occupied', lastScan);
+  return lastScan;
 }
 
-export async function gpuRelease(_occupantId: string, _mode: 'free' | 'close', confirmed: true): Promise<GpuScan> {
-  // 决策 D7：释放或关闭其他程序前必须经过用户确认；实现之前也先守住这条规则
+export async function gpuRelease(occupantId: string, mode: 'free' | 'close', confirmed: true): Promise<GpuScan> {
   if (confirmed !== true) throw new StudioError(makeError('GPU_RELEASE_NOT_CONFIRMED'));
-  return notImplemented('gpu.release', OWNER);
+  return serializeProcessAction(async () => {
+    const expected = lastScan?.occupants.find((occupant) => occupant.id === occupantId);
+    const settings = await getSettings();
+    const now = (await scanGpu(settings)).occupants.find((occupant) => occupant.id === occupantId);
+    if (!expected || !now || expected.pid !== now.pid || expected.name !== now.name || expected.port !== now.port) {
+      throw new StudioError(makeError('GPU_RELEASE_FAILED', '占用进程已变化，请重新扫描并确认'));
+    }
+    await releaseOccupant(now, mode);
+    lastScan = null;
+    return gpuScan();
+  });
+}
+
+/** Called by the real-mode startup path after the renderer is ready to receive events. */
+export async function initializeComfy(): Promise<void> {
+  const { comfy, gpu } = await getSettings();
+  const checks = [comfy.autoStart ? start() : check()];
+  const results = await Promise.allSettled([...checks, ...(gpu.checkOnStartup ? [gpuScan()] : [])]);
+  const errors = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+  if (errors.length) throw new AggregateError(errors, 'ComfyUI 启动检查失败');
 }
