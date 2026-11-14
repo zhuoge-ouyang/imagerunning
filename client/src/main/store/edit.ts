@@ -1,10 +1,9 @@
 /**
  * 编辑命令的纯函数实现：在草稿上就地修改（不依赖 electron，便于单测，T2 可直接复用）。
- * T0 只实现常用命令，其余命令抛 NOT_IMPLEMENTED，由 T2 补全。
  * 参数不合法一律抛 INVALID_COMMAND；调用方（store.mutate）保证抛错时任务不变。
  */
-import { ANGLES, ANGLE_LABEL, LIMITS, emptySlot } from '@shared/constants';
-import { makeError, StudioError } from '@shared/errors';
+import { ulid } from 'ulid';
+import { ANGLES, ANGLE_LABEL, LIMITS, emptySlot, refKey } from '@shared/constants';
 import type { EditCommand } from '@shared/ipc';
 import type {
   Angle,
@@ -19,16 +18,16 @@ import type {
   ViewSlot,
 } from '@shared/types';
 import { notImplemented } from '../util/notImplemented';
+import { createGarments, fittingTemplateIdFor } from './factory';
+import { invalidCommand, validOutfitType } from './validation';
+
+export { invalidCommand } from './validation';
 
 /** ComfyUI 的 MAX_RESOLUTION */
 const MAX_OUTPUT_EDGE = 16384;
 const FACINGS: readonly Facing[] = ['left', 'right', 'unknown'];
 const REVIEWS: readonly ReviewStatus[] = ['none', 'pending', 'approved', 'needs_fix'];
 const CHECKLIST_KEYS: readonly (keyof ReviewChecklist)[] = ['person', 'garment', 'consistency', 'artifacts'];
-
-export function invalidCommand(detail: string): StudioError {
-  return new StudioError(makeError('INVALID_COMMAND', detail));
-}
 
 function assertAngle(value: unknown): asserts value is Angle {
   if (!ANGLES.includes(value as Angle)) throw invalidCommand(`未知角度：${String(value)}`);
@@ -40,6 +39,37 @@ function assertString(value: unknown, field: string): asserts value is string {
 
 function assertBoolean(value: unknown, field: string): asserts value is boolean {
   if (typeof value !== 'boolean') throw invalidCommand(`${field} 必须是 true 或 false`);
+}
+
+function assertAsset(project: Project, id: unknown): asserts id is string {
+  if (typeof id !== 'string' || !Object.hasOwn(project.assets, id)) {
+    throw invalidCommand(`任务里没有素材 ${String(id)}`);
+  }
+}
+
+function referenceAngles(value: unknown): Angle[] {
+  if (!Array.isArray(value)) throw invalidCommand('useIn 必须是角度数组');
+  return [...new Set(value.map((angle: unknown) => {
+    assertAngle(angle);
+    return angle;
+  }))];
+}
+
+function activeRefKeys(project: Project): Set<string> {
+  const keys = ANGLES.flatMap((angle) => [refKey.modelView(angle), refKey.result(angle)]);
+  for (const garment of project.garments) {
+    keys.push(...ANGLES.map((angle) => refKey.garmentView(garment.id, angle)));
+    keys.push(...garment.aux.map(({ id }) => refKey.garmentAux(garment.id, id)));
+    keys.push(...garment.details.map(({ id }) => refKey.garmentDetail(garment.id, id)));
+  }
+  return new Set(keys);
+}
+
+function pruneRefOverrides(project: Project): void {
+  const keys = activeRefKeys(project);
+  for (const angle of ANGLES) {
+    project.angles[angle].refOverrides = project.angles[angle].refOverrides.filter(({ key }) => keys.has(key));
+  }
 }
 
 export function findGarment(project: Project, garmentId: GarmentId): Garment {
@@ -118,14 +148,13 @@ export function applyEditCommand(project: Project, command: EditCommand): void {
     case 'assignSlot': {
       assertAngle(command.angle);
       const views = viewsOf(project, command.target);
-      if (typeof command.assetId !== 'string' || !project.assets[command.assetId]) {
-        throw invalidCommand(`任务里没有素材 ${String(command.assetId)}`);
-      }
+      assertAsset(project, command.assetId);
       const slot = views[command.angle];
       slot.source = 'original';
       slot.assetId = command.assetId;
       slot.fillResultId = null;
       slot.fillApproved = false;
+      slot.textDescription = '';
       return;
     }
     case 'clearSlot': {
@@ -192,7 +221,9 @@ export function applyEditCommand(project: Project, command: EditCommand): void {
     }
     case 'selectResult': {
       assertAngle(command.angle);
-      const result = typeof command.resultId === 'string' ? project.results[command.resultId] : undefined;
+      const result = typeof command.resultId === 'string' && Object.hasOwn(project.results, command.resultId)
+        ? project.results[command.resultId]
+        : undefined;
       if (!result) throw invalidCommand(`任务里没有结果 ${String(command.resultId)}`);
       if (result.kind !== 'fitting' || result.angle !== command.angle) {
         throw invalidCommand(`结果 ${command.resultId} 不是${ANGLE_LABEL[command.angle]}的试穿结果`);
@@ -232,18 +263,95 @@ export function applyEditCommand(project: Project, command: EditCommand): void {
       state.checklist = checklist;
       return;
     }
-    case 'setOutfitType':
-    case 'setSlotTextOnly':
+    case 'setOutfitType': {
+      const outfitType = validOutfitType(command.outfitType);
+      if (project.outfitType === outfitType) return;
+      project.garments = createGarments(outfitType).map((empty) => {
+        const previous = project.garments.find(({ id }) => id === empty.id);
+        if (!previous) return empty;
+        return {
+          ...previous,
+          role: empty.role,
+          category: empty.category,
+        };
+      });
+      if (project.prompt.fittingTemplateId === fittingTemplateIdFor(project.outfitType)) {
+        project.prompt.fittingTemplateId = fittingTemplateIdFor(outfitType);
+      }
+      project.outfitType = outfitType;
+      pruneRefOverrides(project);
+      return;
+    }
+    case 'setSlotTextOnly': {
+      assertAngle(command.angle);
+      if (command.angle === 'front') throw invalidCommand('服装正面必须提供图片');
+      assertString(command.text, 'text');
+      const garment = findGarment(project, command.garmentId);
+      const facing = garment.views[command.angle].facing;
+      garment.views[command.angle] = {
+        ...emptySlot(), source: 'text_only', textDescription: command.text, facing,
+      };
+      return;
+    }
     case 'addAux':
+    case 'addDetail': {
+      const garment = findGarment(project, command.garmentId);
+      assertAsset(project, command.assetId);
+      assertString(command.label, 'label');
+      const reference = {
+        id: ulid(), assetId: command.assetId, label: command.label, useIn: referenceAngles(command.useIn),
+      };
+      if (command.type === 'addAux') garment.aux.push({ ...reference, mirrored: false });
+      else garment.details.push(reference);
+      return;
+    }
     case 'updateAux':
+    case 'updateDetail': {
+      const garment = findGarment(project, command.garmentId);
+      const reference = command.type === 'updateAux'
+        ? garment.aux.find(({ id }) => id === command.auxId)
+        : garment.details.find(({ id }) => id === command.detailId);
+      if (!reference) throw invalidCommand('任务里没有指定的辅助参考或特写');
+      if (command.label !== undefined) {
+        assertString(command.label, 'label');
+        reference.label = command.label;
+      }
+      if (command.useIn !== undefined) reference.useIn = referenceAngles(command.useIn);
+      if (command.type === 'updateAux' && command.mirrored !== undefined && 'mirrored' in reference) {
+        assertBoolean(command.mirrored, 'mirrored');
+        reference.mirrored = command.mirrored;
+      }
+      return;
+    }
     case 'removeAux':
-    case 'addDetail':
-    case 'updateDetail':
-    case 'removeDetail':
-    case 'setRefOverrides':
+    case 'removeDetail': {
+      const garment = findGarment(project, command.garmentId);
+      const references = command.type === 'removeAux' ? garment.aux : garment.details;
+      const target = command.type === 'removeAux' ? command.auxId : command.detailId;
+      const index = references.findIndex(({ id }) => id === target);
+      if (index === -1) throw invalidCommand(`任务里没有参考 ${String(target)}`);
+      references.splice(index, 1);
+      pruneRefOverrides(project);
+      return;
+    }
+    case 'setRefOverrides': {
+      assertAngle(command.angle);
+      if (!Array.isArray(command.overrides)) throw invalidCommand('overrides 必须是数组');
+      const keys = activeRefKeys(project);
+      project.angles[command.angle].refOverrides = command.overrides.map((override) => {
+        if (!override || (override.op !== 'include' && override.op !== 'exclude') || !keys.has(override.key)) {
+          throw invalidCommand('参考调整需要有效的 include/exclude 操作和任务内的参考键');
+        }
+        if (override.op === 'exclude' && override.key === refKey.modelView(command.angle)) {
+          throw invalidCommand('不能排除该角度的模特底图（Picture 1）');
+        }
+        return { op: override.op, key: override.key };
+      });
+      return;
+    }
     case 'approveFill':
     case 'rejectFill':
-      return notImplemented(`applyEdit.${command.type}`, 'T2');
+      return notImplemented(`applyEdit.${command.type}`, 'M2');
     default: {
       const unknownType: unknown = (command as { type?: unknown }).type;
       throw invalidCommand(`未知的编辑命令：${String(unknownType)}`);

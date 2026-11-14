@@ -14,8 +14,24 @@ import {
   type Project,
   type ProjectSummary,
   type ReviewStatus,
+  type Sha256,
   type ViewSlot,
 } from '@shared/types';
+
+/** 复制时仅保留模特及服装引用的素材。 */
+export function referencedAssets(project: Project): Set<Sha256> {
+  const ids = new Set<Sha256>();
+  for (const subject of [project.model, ...project.garments]) {
+    for (const angle of ANGLES) {
+      const { assetId } = subject.views[angle];
+      if (assetId) ids.add(assetId);
+    }
+  }
+  for (const garment of project.garments) {
+    for (const reference of [...garment.aux, ...garment.details]) ids.add(reference.assetId);
+  }
+  return ids;
+}
 
 /** 新任务的默认种子 */
 export const DEFAULT_SEED = 5942031;

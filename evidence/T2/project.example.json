@@ -1,0 +1,61 @@
+{
+  "id": "01M7DHGZMWH7RHFTTQDWQFJCXJ",
+  "name": "T2 重启验收",
+  "outfitType": "top",
+  "model": {
+    "front": {
+      "source": "original",
+      "assetId": "7920c394376e6b0c4150354d3b0b674a0ac57a4da11f1f5fa698a4cb3b77f9f5",
+      "fillResultId": null,
+      "fillApproved": false,
+      "facing": "unknown",
+      "mirrored": false,
+      "textDescription": ""
+    }
+  },
+  "garments": [
+    {
+      "id": "g1",
+      "front": {
+        "source": "original",
+        "assetId": "4d0d2dc1d38e42e1356649b3592bb26fca46cdab585b73f7e3e13e614451db7b",
+        "fillResultId": null,
+        "fillApproved": false,
+        "facing": "unknown",
+        "mirrored": false,
+        "textDescription": ""
+      }
+    }
+  ],
+  "prompt": {
+    "common": "保留背景"
+  },
+  "assets": {
+    "7920c394376e6b0c4150354d3b0b674a0ac57a4da11f1f5fa698a4cb3b77f9f5": {
+      "id": "7920c394376e6b0c4150354d3b0b674a0ac57a4da11f1f5fa698a4cb3b77f9f5",
+      "file": "assets/7920c394376e6b0c4150354d3b0b674a0ac57a4da11f1f5fa698a4cb3b77f9f5.png",
+      "mime": "image/png",
+      "width": 800,
+      "height": 900,
+      "bytes": 12829,
+      "origin": {
+        "type": "import",
+        "fileName": "model.png"
+      },
+      "createdAt": "2026-11-14T17:26:18.055Z"
+    },
+    "4d0d2dc1d38e42e1356649b3592bb26fca46cdab585b73f7e3e13e614451db7b": {
+      "id": "4d0d2dc1d38e42e1356649b3592bb26fca46cdab585b73f7e3e13e614451db7b",
+      "file": "assets/4d0d2dc1d38e42e1356649b3592bb26fca46cdab585b73f7e3e13e614451db7b.png",
+      "mime": "image/png",
+      "width": 800,
+      "height": 900,
+      "bytes": 12828,
+      "origin": {
+        "type": "import",
+        "fileName": "garment.png"
+      },
+      "createdAt": "2026-11-14T17:26:18.376Z"
+    }
+  }
+}
