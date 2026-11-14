@@ -1,25 +1,26 @@
 import { useState } from 'react';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 import type { DeepPartial } from '@shared/ipc';
-import type { AppSettings, ConnectionReport, OptimizerProvider } from '@shared/types';
+import type { AppSettings, ConnectionReport } from '@shared/types';
 import { Button, Dialog, ErrorNotice } from '../../components/controls';
 import type { Failure } from '../../state/workbench';
 import styles from '../../app/dialogs.module.css';
+import { OptimizerSettings } from '../optimizer/OptimizerSettings';
 
 interface SettingsProps {
   settings: AppSettings;
   connection: ConnectionReport | null;
   failure: Failure | null;
   busy: boolean;
+  demo: boolean;
   close: () => void;
   onCheck: () => void;
   onScan: () => void;
   onSave: (patch: DeepPartial<AppSettings>) => void;
 }
 
-export function SettingsDialog({ settings, connection, failure, busy, close, onCheck, onScan, onSave }: SettingsProps) {
+export function SettingsDialog({ settings, connection, failure, busy, demo, close, onCheck, onScan, onSave }: SettingsProps) {
   const [url, setUrl] = useState(settings.comfy.url);
-  const [optimizer, setOptimizer] = useState(settings.optimizer);
   const [checkOnStartup, setCheckOnStartup] = useState(settings.gpu.checkOnStartup);
   const [exportSettings, setExport] = useState(settings.export);
 
@@ -27,7 +28,6 @@ export function SettingsDialog({ settings, connection, failure, busy, close, onC
     <Button onClick={close}>取消</Button>
     <Button variant="primary" disabled={busy || !url.trim()} onClick={() => onSave({
       comfy: { url: url.trim() },
-      optimizer: { provider: optimizer.provider, baseUrl: optimizer.baseUrl, model: optimizer.model },
       gpu: { checkOnStartup }, export: { naming: exportSettings.naming, keepMetadata: exportSettings.keepMetadata },
     })}>保存设置</Button>
   </>}>
@@ -49,17 +49,7 @@ export function SettingsDialog({ settings, connection, failure, busy, close, onC
       </details>}
       <details className={styles.settingGroup}>
         <summary><ChevronRight size={16} />提示词优化</summary>
-        <div className={styles.form}>
-          <label className={styles.field}><span>服务商</span><select value={optimizer.provider}
-            onChange={(event) => setOptimizer({ ...optimizer, provider: event.currentTarget.value as OptimizerProvider })}>
-            <option value="none">未配置</option><option value="openai_compatible">OpenAI 兼容</option><option value="anthropic">Anthropic</option>
-          </select></label>
-          <label className={styles.field}><span>接口地址</span><input value={optimizer.baseUrl}
-            onChange={(event) => setOptimizer({ ...optimizer, baseUrl: event.currentTarget.value })} /></label>
-          <label className={styles.field}><span>模型名称</span><input value={optimizer.model}
-            onChange={(event) => setOptimizer({ ...optimizer, model: event.currentTarget.value })} /></label>
-          <div className={styles.field}><span>API Key</span><span>{optimizer.hasKey ? '已配置' : '未配置'}</span></div>
-        </div>
+        <OptimizerSettings settings={settings.optimizer} demo={demo} />
       </details>
       <details className={styles.settingGroup}>
         <summary><ChevronRight size={16} />显存</summary>

@@ -78,6 +78,22 @@ test('演示状态、弹窗、错误、快捷键及实际生成', async () => {
     await expect(dialog.getByText('提示词优化', { exact: true })).toBeVisible();
     await expect(dialog.getByText('显存', { exact: true })).toBeVisible();
     settings = await capture(page, 'settings');
+    await dialog.getByText('提示词优化', { exact: true }).click();
+    await expect(dialog.getByRole('radio', { name: '不使用' })).toBeChecked();
+    await dialog.getByRole('button', { name: '添加配置' }).click();
+    await dialog.getByRole('button', { name: 'ChatGPT（OpenAI 官方）' }).click();
+    await expect(dialog.getByLabel('API Key')).toHaveAttribute('type', 'password');
+    await dialog.getByRole('button', { name: '获取模型列表' }).click();
+    await expect(dialog.getByRole('option', { name: 'demo-vision', exact: true })).toHaveCount(1);
+    await dialog.getByLabel('模型', { exact: true }).selectOption('demo-vision');
+    await dialog.getByRole('button', { name: '测试', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText(/测试通过.*demo-vision/);
+    await dialog.getByLabel('代理', { exact: true }).selectOption('manual');
+    await expect(dialog.getByLabel('代理地址')).toBeVisible();
+    await dialog.getByLabel('超时（秒）').scrollIntoViewIfNeeded();
+    await capture(page, 'optimizer-settings');
+    await dialog.getByRole('button', { name: /删除配置/ }).click();
+    await expect(dialog.getByRole('radio', { name: '不使用' })).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 

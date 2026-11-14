@@ -1,0 +1,11 @@
+.optimizer, .profileEditor { display: grid; gap: var(--space-3); }
+.profiles { display: grid; min-width: 0; gap: var(--space-2); margin: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.profiles legend { font-weight: 650; }
+.profiles > div:last-child { justify-self: start; }
+.noProfile, .profile, .profile label { display: flex; align-items: center; gap: var(--space-2); }
+.profile { justify-content: space-between; }
+.profile small { display: block; margin-top: 3px; color: var(--muted); }
+.fieldWithActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.inlineField { flex: 1 1 245px; display: grid; grid-template-columns: 95px minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.inlineField input, .inlineField select { min-height: 39px; width: 100%; }
+.note { padding-left: 2px; color: var(--muted); font-size: 12px; }

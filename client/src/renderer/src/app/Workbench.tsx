@@ -261,7 +261,7 @@ export function Workbench() {
     overlay = <GpuDialog scan={gpuScan} demo={demo} busy={busy} failure={forModal} onRelease={releaseGpu}
       close={() => { dismissFailure(); useWorkbench.setState({ gpuScan: null }); }} />;
   } else if (modal?.type === 'settings' && settings) {
-    overlay = <SettingsDialog settings={settings} connection={connection} failure={forModal} busy={busy} close={close}
+    overlay = <SettingsDialog settings={settings} demo={demo} connection={connection} failure={forModal} busy={busy} close={close}
       onCheck={checkConnection} onScan={() => void run('检查显存失败', checkGpu)} onSave={saveSettings} />;
   } else if (modal?.type === 'new') {
     overlay = <ProjectDialog key="new" close={close} busy={busy} failure={forModal} onCreate={(input) =>
