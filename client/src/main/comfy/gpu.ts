@@ -2,7 +2,7 @@ import { makeError, StudioError } from '@shared/errors';
 import type { AppSettings, GpuOccupant, GpuScan } from '@shared/types';
 import { ComfyClient, describeError } from './client';
 import { deviceFromStats } from './connection';
-import { managedPid, systemCommand, taskkill } from './process';
+import { managedPid, managesUrl, systemCommand, taskkill } from './process';
 
 interface ComputeProcess {
   pid: number;
@@ -60,7 +60,7 @@ export async function scanGpu(settings: AppSettings): Promise<GpuScan> {
     const listeners = parseListeningPorts(network);
     const excluded = new Set([process.pid, managedPid()]);
     // A Windows venv launcher can delegate the actual listening socket to its child.
-    if (local && localStats && managedPid() !== null) {
+    if (local && localStats && managesUrl(settings.comfy.url)) {
       for (const pid of listeners.get(configuredPort) ?? []) excluded.add(pid);
     }
     const computing = new Map(parseComputeProcesses(compute).filter(({ pid }) => !excluded.has(pid)).map((item) => [item.pid, item]));
