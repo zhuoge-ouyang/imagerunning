@@ -208,7 +208,7 @@ export function makeError(code: ErrorCode, detail: string | null = null, overrid
   };
 }
 
-/** 在界面层抛出的错误：preload 把 IPC 返回的错误包装成它 */
+/** 在界面进程抛出的错误：renderer/src/api.ts 的 createApi() 把 IPC 返回的错误包装成它（见决策 D11） */
 export class StudioError extends Error {
   readonly appError: AppError;
   constructor(appError: AppError) {

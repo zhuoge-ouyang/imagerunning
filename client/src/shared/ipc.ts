@@ -2,7 +2,9 @@
  * 主进程 ↔ 界面的接口（契约 v1）
  *
  * - 界面只通过 window.api（GarmentStudioApi）访问主进程，不直接用 ipcRenderer。
- * - 主进程每个处理函数都返回 IpcResult 信封；preload 负责拆信封，失败时抛出 StudioError。
+ * - 主进程每个处理函数都返回 IpcResult 信封。预加载脚本只暴露底层通道 window.studioBridge；
+ *   界面进程启动时由 renderer/src/api.ts 的 createApi() 生成 window.api，在界面进程内拆信封，失败时抛出 StudioError
+ *   （contextBridge 跨界传递错误对象会丢失自定义属性，所以不在预加载里抛错，见决策 D11）。
  * - 对任务的所有修改都走 edit.apply(EditCommand)，主进程校验、落盘后广播 project:changed。
  */
 import type { AppError } from './errors';

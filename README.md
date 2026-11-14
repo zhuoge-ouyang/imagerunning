@@ -8,7 +8,7 @@
 |---|---|
 | `client/` | Electron + React + TypeScript 应用 |
 | `client/src/shared/` | 数据契约（只有总控能改） |
-| `docs/` | 决策记录、总体方案、数据契约说明、协作规范、任务书、报告 |
+| `docs/` | 决策记录、总体方案、数据契约说明、协作规范、任务书、交接文档、报告 |
 | `docs/design/` | 界面设计稿 |
 | `spike/` | 技术验证脚本与报告（P0-2） |
 | `evidence/` | 各任务的验收证据（截图、日志） |
@@ -22,12 +22,14 @@
 3. `docs/03-数据契约.md`：进程边界、数据结构与规则。
 4. `docs/04-协作规范.md`：分支、工作树、代码归属、GPU 锁、完成标准。
 5. `docs/任务书/00-派工总表.md`：谁做什么、先后顺序。
+6. `docs/交接/README.md`：可以直接发给 Codex / Claude 的交接文档（带开工指令）。
 
 ## 开发
 
 ```powershell
 cd client
 npm install
+npm run setup:electron   # Electron 45 不会自动下载程序本体；慢的话先设 $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 npm run dev:demo      # 演示模式（不需要 ComfyUI）
 npm run mock:comfy    # 模拟 ComfyUI，端口 8190
 npm run typecheck
