@@ -1,6 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createApi } from './api';
 import { App } from './App';
+
+if (!window.studioBridge) {
+  throw new Error('界面初始化失败：预加载脚本没有注入 studioBridge，请检查 src/preload/index.ts 与窗口的 preload 设置。');
+}
+window.api = createApi(window.studioBridge);
 
 const container = document.getElementById('root');
 if (!container) {
