@@ -1,0 +1,35 @@
+T0 检查记录（第 4 段，由总控主会话接手执行）
+日期：2026-11-14（本机时间约 23:36–23:40）
+分支：task/T0-skeleton，HEAD 67575ca；第 4 段改动在工作区，按用户要求尚未提交
+环境：Windows；Node v24.14.0；npm 11.9.0；Electron 45.3.2；electron-vite 6.0.0；Vite 8.3.8；
+      TypeScript 7.0.2；vitest 5.1.0；@playwright/test 1.65.1；sharp 0.35.5
+
+1. npm run typecheck —— 通过
+   命令：tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+   结果：无输出，退出码 0
+
+2. npm test —— 通过（2 个文件，28 项）
+   ✓ tests/unit/T0-ipc.test.ts（17 项）
+   ✓ tests/unit/T0-mock-comfy.test.ts（11 项）
+   Test Files 2 passed (2)；Tests 28 passed (28)；用时 721ms
+   附带提示（不是错误）：Vite 提示 vitest.config.ts 是 ESM 语法而 package.json 未设 "type": "module"
+
+3. npm run test:e2e —— 通过（1 项）
+   构建：out/main/index.js 89.95 kB；out/preload/index.js 1.53 kB；out/renderer/assets/index-*.js 584.92 kB
+   ok 1 tests\e2e\T0-smoke.spec.ts › 演示模式启动：标题、样例任务、素材缩略图与模拟生成（4.7s）
+   1 passed (5.0s)；evidence/T0/smoke.png 已用修正后的演示图重新生成，人工查看：标题、演示模式标记、
+   2 个任务、模特正面缩略图、正面/侧面成片、模拟生成的背面结果均正常显示
+
+4. npm run mock:comfy 手动冒烟 —— 通过
+   启动日志：[mock-comfy] 已启动：http://127.0.0.1:8190（文件目录 %TEMP%\garment-studio-mock-comfy）
+   curl.exe -s http://127.0.0.1:8190/system_stats 返回：
+   {"system":{"os":"nt","ram_total":68478398464,"ram_free":40000000000,"comfyui_version":"0.45.0-mock",
+    "python_version":"3.12.12 (mock)","pytorch_version":"mock","embedded_python":false,
+    "argv":["main.py","--port","8190"]},"devices":[{"name":"cuda:0 Mock GPU : cudaMallocAsync","type":"cuda",
+    "index":0,"vram_total":12878610432,"vram_free":9663676416,"torch_vram_total":0,"torch_vram_free":0}]}
+   标准错误输出为空；结束进程树（taskkill /T /F）后 8190 端口已释放，无残留 node 进程
+
+补充核对
+- 演示图重新生成：只有 model-front/side/back（776×1300）、result-front/side（768×1280）、top（768×1024）
+  6 张发生变化，其余 5 张字节不变；全部 ≤ 75KB，质量 82
+- git diff main -- client/src/shared：为空
