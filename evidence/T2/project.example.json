@@ -1,5 +1,5 @@
 {
-  "id": "01M7DHGZMWH7RHFTTQDWQFJCXJ",
+  "id": "01M7DHPJ7NMSGG5RVB8E3M7SRH",
   "name": "T2 重启验收",
   "outfitType": "top",
   "model": {
@@ -42,7 +42,7 @@
         "type": "import",
         "fileName": "model.png"
       },
-      "createdAt": "2026-11-14T17:26:18.055Z"
+      "createdAt": "2026-11-14T17:29:20.932Z"
     },
     "4d0d2dc1d38e42e1356649b3592bb26fca46cdab585b73f7e3e13e614451db7b": {
       "id": "4d0d2dc1d38e42e1356649b3592bb26fca46cdab585b73f7e3e13e614451db7b",
@@ -55,7 +55,7 @@
         "type": "import",
         "fileName": "garment.png"
       },
-      "createdAt": "2026-11-14T17:26:18.376Z"
+      "createdAt": "2026-11-14T17:29:21.257Z"
     }
   }
 }
