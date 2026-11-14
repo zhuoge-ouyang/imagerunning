@@ -1,0 +1,12 @@
+{
+  "outside_pixels": 933636,
+  "outside_changed_pct": 99.16,
+  "outside_max_channel_ge16_pct": 7.46,
+  "outside_mean_absolute_rgb": 4.509,
+  "excluded_box_xyxy": [
+    246,
+    384,
+    522,
+    563
+  ]
+}
