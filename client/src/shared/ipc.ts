@@ -1,0 +1,292 @@
+/**
+ * 主进程 ↔ 界面的接口（契约 v1）
+ *
+ * - 界面只通过 window.api（GarmentStudioApi）访问主进程，不直接用 ipcRenderer。
+ * - 主进程每个处理函数都返回 IpcResult 信封；preload 负责拆信封，失败时抛出 StudioError。
+ * - 对任务的所有修改都走 edit.apply(EditCommand)，主进程校验、落盘后广播 project:changed。
+ */
+import type { AppError } from './errors';
+import type {
+  Angle,
+  AppInfo,
+  AppSettings,
+  Asset,
+  ConnectionReport,
+  ExportRecord,
+  Facing,
+  GarmentId,
+  GpuScan,
+  Id,
+  Job,
+  JobProgress,
+  JobSpec,
+  OutfitType,
+  OutputSettings,
+  Project,
+  ProjectSummary,
+  QueueSnapshot,
+  Readiness,
+  RefOverride,
+  ReviewChecklist,
+  ReviewStatus,
+  Sha256,
+  SlotTarget,
+  TemplateSummary,
+  Warning,
+} from './types';
+
+/* ------------------------------------------------------------------ */
+/* 信封与工具类型                                                       */
+/* ------------------------------------------------------------------ */
+
+export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: AppError };
+
+export type DeepPartial<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T;
+
+/* ------------------------------------------------------------------ */
+/* 编辑命令                                                            */
+/* ------------------------------------------------------------------ */
+
+export type EditCommand =
+  /** 切换品类组合。从双件切到单件会移除服装 B 的槽位设置（素材文件保留），界面需先确认 */
+  | { type: 'setOutfitType'; outfitType: OutfitType }
+  | { type: 'setModelInfo'; name?: string; wearing?: string }
+  | { type: 'setGarmentInfo'; garmentId: GarmentId; name?: string; description?: string }
+  | { type: 'assignSlot'; target: SlotTarget; angle: Angle; assetId: Sha256 }
+  | { type: 'clearSlot'; target: SlotTarget; angle: Angle }
+  | { type: 'setSlotOptions'; target: SlotTarget; angle: Angle; mirrored?: boolean; facing?: Facing }
+  /** 服装侧面/背面没有图时，用文字描述代替 */
+  | { type: 'setSlotTextOnly'; garmentId: GarmentId; angle: Angle; text: string }
+  | { type: 'addAux'; garmentId: GarmentId; assetId: Sha256; label: string; useIn: Angle[] }
+  | { type: 'updateAux'; garmentId: GarmentId; auxId: Id; label?: string; useIn?: Angle[]; mirrored?: boolean }
+  | { type: 'removeAux'; garmentId: GarmentId; auxId: Id }
+  | { type: 'addDetail'; garmentId: GarmentId; assetId: Sha256; label: string; useIn: Angle[] }
+  | { type: 'updateDetail'; garmentId: GarmentId; detailId: Id; label?: string; useIn?: Angle[] }
+  | { type: 'removeDetail'; garmentId: GarmentId; detailId: Id }
+  | {
+      type: 'setPrompt';
+      fittingTemplateId?: string;
+      outputPresetId?: string;
+      common?: string;
+      perAngle?: Partial<Record<Angle, string>>;
+      fixTags?: Partial<Record<Angle, string[]>>;
+    }
+  | { type: 'setOutput'; patch: Partial<OutputSettings> }
+  | { type: 'setAngleEnabled'; angle: Angle; enabled: boolean }
+  | { type: 'setRefOverrides'; angle: Angle; overrides: RefOverride[] }
+  | { type: 'selectResult'; angle: Angle; resultId: Id }
+  | { type: 'setReview'; angle: Angle; review: ReviewStatus; note?: string; checklist?: Partial<ReviewChecklist> }
+  /** M2：确认或驳回 AI 补图 */
+  | { type: 'approveFill'; target: SlotTarget; angle: Angle; resultId: Id }
+  | { type: 'rejectFill'; target: SlotTarget; angle: Angle; resultId: Id };
+
+/* ------------------------------------------------------------------ */
+/* 请求与返回                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface CreateProjectInput {
+  name: string;
+  outfitType: OutfitType;
+}
+
+export interface DuplicateProjectInput {
+  name: string;
+  /** 新任务保留哪些内容。最常见：只保留模特（同一模特换下一件衣服） */
+  keep: Array<'model' | 'garments' | 'prompt' | 'output'>;
+}
+
+export interface ImportResult {
+  assets: Asset[];
+  warnings: Warning[];
+  errors: AppError[];
+}
+
+export interface GenerateRequest {
+  /** M1 只有 fitting；补图在 M2 增加 */
+  kind: 'fitting';
+  angles: Angle[];
+  /** 不填则用任务的 output.candidates */
+  candidates?: number;
+}
+
+export interface ExportRequest {
+  angles: Angle[];
+  /** null 表示任务默认导出目录（任务目录下 exports/） */
+  dir: string | null;
+  /** 同时导出三视图拼板 */
+  contactSheet: boolean;
+  /** 允许导出未通过审核的角度（界面必须先让用户确认） */
+  allowUnapproved: boolean;
+}
+
+export interface OptimizerSuggestion {
+  /** 建议写入「服装描述」的英文文本 */
+  text: string;
+  /** 给用户核对的中文摘要 */
+  summaryZh: string;
+  provider: string;
+  model: string;
+  tookMs: number;
+}
+
+export interface OptimizerTestResult {
+  ok: true;
+  provider: string;
+  model: string;
+  tookMs: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* window.api                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface GarmentStudioApi {
+  app: {
+    info(): Promise<AppInfo>;
+  };
+  settings: {
+    get(): Promise<AppSettings>;
+    update(patch: DeepPartial<AppSettings>): Promise<AppSettings>;
+    /** 只写不读：密钥用 safeStorage 加密保存，界面永远拿不到明文。传 null 表示清除 */
+    setOptimizerKey(key: string | null): Promise<AppSettings>;
+    pickDirectory(title: string, defaultPath?: string): Promise<string | null>;
+  };
+  projects: {
+    list(): Promise<ProjectSummary[]>;
+    create(input: CreateProjectInput): Promise<Project>;
+    open(id: Id): Promise<Project>;
+    duplicate(id: Id, input: DuplicateProjectInput): Promise<Project>;
+    rename(id: Id, name: string): Promise<Project>;
+    /** 移到系统回收站 */
+    remove(id: Id): Promise<void>;
+  };
+  edit: {
+    apply(projectId: Id, command: EditCommand): Promise<Project>;
+  };
+  assets: {
+    /** 打开系统文件选择框 */
+    pickAndImport(projectId: Id): Promise<ImportResult>;
+    /** 拖拽进来的文件路径 */
+    importFiles(projectId: Id, paths: string[]): Promise<ImportResult>;
+    importClipboard(projectId: Id): Promise<ImportResult>;
+    importBytes(projectId: Id, data: Uint8Array, fileName: string): Promise<ImportResult>;
+  };
+  templates: {
+    list(): Promise<TemplateSummary[]>;
+  };
+  generation: {
+    readiness(projectId: Id): Promise<Readiness>;
+    /** 预览某角度将要提交的内容：参考列表、Picture 编号、最终提示词、尺寸、哈希 */
+    preview(projectId: Id, angle: Angle): Promise<JobSpec>;
+    enqueue(projectId: Id, request: GenerateRequest): Promise<Job[]>;
+    cancel(jobId: Id): Promise<void>;
+    queue(): Promise<QueueSnapshot>;
+  };
+  exporter: {
+    run(projectId: Id, request: ExportRequest): Promise<ExportRecord>;
+    openFolder(dir: string): Promise<void>;
+  };
+  comfy: {
+    check(): Promise<ConnectionReport>;
+    start(): Promise<ConnectionReport>;
+    /** 只能停止由本软件启动的 ComfyUI */
+    stop(): Promise<void>;
+    logTail(lines: number): Promise<string>;
+  };
+  gpu: {
+    scan(): Promise<GpuScan>;
+    /**
+     * free：调用对方 ComfyUI 的 /free，只释放显存不关闭；close：结束进程。
+     * confirmed 必须为 true，表示界面已经让用户确认过（决策 D7）。
+     */
+    release(occupantId: string, mode: 'free' | 'close', confirmed: true): Promise<GpuScan>;
+  };
+  optimizer: {
+    test(): Promise<OptimizerTestResult>;
+    /** 看图写服装描述；hint 是用户写的中文要点，可为空 */
+    describeGarment(projectId: Id, garmentId: GarmentId, hint: string): Promise<OptimizerSuggestion>;
+    /** 把用户写的中文/零散描述润色成英文描述（不上传图片） */
+    refineText(projectId: Id, garmentId: GarmentId, text: string): Promise<OptimizerSuggestion>;
+  };
+  /** 订阅主进程事件，返回取消订阅函数 */
+  on<E extends keyof StudioEvents>(event: E, listener: (payload: StudioEvents[E]) => void): () => void;
+}
+
+/* ------------------------------------------------------------------ */
+/* 主进程 → 界面事件                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface StudioEvents {
+  'project:changed': { project: Project };
+  'projects:listChanged': { projects: ProjectSummary[] };
+  'queue:changed': QueueSnapshot;
+  'job:progress': { jobId: Id; projectId: Id; progress: JobProgress };
+  'comfy:status': ConnectionReport;
+  /** 启动检查发现其他程序占用显存时推送，界面弹确认框（决策 D7） */
+  'gpu:occupied': GpuScan;
+}
+
+/* ------------------------------------------------------------------ */
+/* 通道名                                                              */
+/* ------------------------------------------------------------------ */
+
+/** invoke 通道：studio:<命名空间>.<方法>，与 GarmentStudioApi 一一对应 */
+export const IPC = {
+  appInfo: 'studio:app.info',
+  settingsGet: 'studio:settings.get',
+  settingsUpdate: 'studio:settings.update',
+  settingsSetOptimizerKey: 'studio:settings.setOptimizerKey',
+  settingsPickDirectory: 'studio:settings.pickDirectory',
+  projectsList: 'studio:projects.list',
+  projectsCreate: 'studio:projects.create',
+  projectsOpen: 'studio:projects.open',
+  projectsDuplicate: 'studio:projects.duplicate',
+  projectsRename: 'studio:projects.rename',
+  projectsRemove: 'studio:projects.remove',
+  editApply: 'studio:edit.apply',
+  assetsPickAndImport: 'studio:assets.pickAndImport',
+  assetsImportFiles: 'studio:assets.importFiles',
+  assetsImportClipboard: 'studio:assets.importClipboard',
+  assetsImportBytes: 'studio:assets.importBytes',
+  templatesList: 'studio:templates.list',
+  generationReadiness: 'studio:generation.readiness',
+  generationPreview: 'studio:generation.preview',
+  generationEnqueue: 'studio:generation.enqueue',
+  generationCancel: 'studio:generation.cancel',
+  generationQueue: 'studio:generation.queue',
+  exporterRun: 'studio:exporter.run',
+  exporterOpenFolder: 'studio:exporter.openFolder',
+  comfyCheck: 'studio:comfy.check',
+  comfyStart: 'studio:comfy.start',
+  comfyStop: 'studio:comfy.stop',
+  comfyLogTail: 'studio:comfy.logTail',
+  gpuScan: 'studio:gpu.scan',
+  gpuRelease: 'studio:gpu.release',
+  optimizerTest: 'studio:optimizer.test',
+  optimizerDescribeGarment: 'studio:optimizer.describeGarment',
+  optimizerRefineText: 'studio:optimizer.refineText',
+} as const;
+
+/** 事件通道：studio-event:<事件名> */
+export function eventChannel(event: keyof StudioEvents): string {
+  return `studio-event:${event}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 素材访问协议                                                         */
+/* ------------------------------------------------------------------ */
+
+/** 自定义协议：界面用它显示图片，不暴露真实磁盘路径 */
+export const ASSET_PROTOCOL = 'studio-asset';
+
+/**
+ * 生成图片地址：studio-asset://local/<projectId>/<assetId>/<variant>
+ * thumb 为缩略图（长边约 320），full 为原图
+ */
+export function assetUrl(projectId: Id, assetId: Sha256, variant: 'thumb' | 'full' = 'thumb'): string {
+  return `${ASSET_PROTOCOL}://local/${encodeURIComponent(projectId)}/${assetId}/${variant}`;
+}
