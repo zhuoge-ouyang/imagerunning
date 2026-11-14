@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "mock:comfy": "node mock-comfy/server.mjs"
+    "mock:comfy": "node mock-comfy/server.mjs",
+    "setup:electron": "node node_modules/electron/install.js"
   },
   "dependencies": {
     "lucide-react": "^1.73.0",
