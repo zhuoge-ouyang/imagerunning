@@ -2,12 +2,12 @@
   min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-gutter: stable;
   border-right: 1px solid var(--border); background: var(--canvas); padding: var(--space-4) var(--space-4) var(--space-5);
 }
-.matrix h2 { font-size: 20px; margin-bottom: var(--space-2); }
+.matrix h2 { margin-bottom: var(--space-2); }
 .group { padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
 .group:last-child { border-bottom: 0; }
 .group > summary {
   list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
-  font-size: 16px; font-weight: 700;
+  font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 700;
 }
 .group > summary::-webkit-details-marker { display: none; }
 .group > summary::after {
@@ -24,13 +24,14 @@
 .thumb img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .thumb.empty { color: var(--muted); border: 1px dashed var(--border-strong); background: transparent; }
 .warning { position: absolute; top: 4px; right: 4px; color: var(--amber); background: var(--amber-soft); border-radius: 4px; padding: 3px; display: grid; }
-.origin { color: var(--muted); font-size: 12px; }
-.rowActions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-3); }
-.rowActions button { width: 100%; }
+.cell > span:not(.origin) { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.origin { color: var(--muted); }
+.rowActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-3); }
+.rowActions button { width: 100%; padding-inline: var(--space-2); }
 .extra { aspect-ratio: 1; }
 .extra img { object-fit: cover; }
 .refActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
-.refActions > span { color: var(--muted); font-size: 12px; }
+.refActions > span { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .contextMenu { position: absolute; z-index: 2; left: 12%; top: 45%; white-space: nowrap; padding: 6px 10px;
   border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
 .inspection { max-height: 65vh; margin: auto; object-fit: contain; }

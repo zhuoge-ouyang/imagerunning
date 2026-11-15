@@ -3,9 +3,9 @@
 .profiles legend { font-weight: 650; }
 .profiles > div:last-child { justify-self: start; }
 .noProfile, .profile, .profile label { display: flex; align-items: center; gap: var(--space-2); }
-.profile { justify-content: space-between; }
+.profile { justify-content: space-between; flex-wrap: wrap; }
 .profile small { display: block; margin-top: 3px; color: var(--muted); }
 .fieldWithActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .inlineField { flex: 1 1 245px; display: grid; grid-template-columns: 95px minmax(0, 1fr); align-items: center; gap: var(--space-3); }
-.inlineField input, .inlineField select { min-height: 39px; width: 100%; }
-.note { padding-left: 2px; color: var(--muted); font-size: 12px; }
+.inlineField input, .inlineField select { min-height: 44px; width: 100%; padding-block: 6px; }
+.note { padding-left: 2px; color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }

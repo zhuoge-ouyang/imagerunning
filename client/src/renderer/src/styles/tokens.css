@@ -19,6 +19,21 @@
   --amber-soft: #fff1d9;
   --red: #a3242b;
   --red-soft: #fdf0f1;
+  /* 字号与行高成对使用，跨模块保持同级文本节奏。 */
+  --fs-caption: 15px;
+  --lh-caption: 22px;
+  --fs-body: 18px;
+  --lh-body: 26px;
+  --fs-label: 19px;
+  --lh-label: 28px;
+  --fs-subtitle: 22px;
+  --lh-subtitle: 30px;
+  --fs-title: 24px;
+  --lh-title: 32px;
+  --fs-heading: 26px;
+  --lh-heading: 36px;
+  --fs-display: 32px;
+  --lh-display: 40px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -32,11 +47,15 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { margin: 0; width: 100%; height: 100%; }
-body { margin: 0; background: var(--canvas); font-size: 14px; }
+body { margin: 0; background: var(--canvas); font-size: var(--fs-body); line-height: var(--lh-body); }
+small { font-size: var(--fs-caption); line-height: var(--lh-caption); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, summary, select { cursor: pointer; }
 button:disabled { cursor: default; }
 h1, h2, h3, p, figure { margin: 0; }
+h1 { font-size: var(--fs-heading); line-height: var(--lh-heading); }
+h2 { font-size: var(--fs-title); line-height: var(--lh-title); }
+h3 { font-size: var(--fs-subtitle); line-height: var(--lh-subtitle); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 :where(input:not([type="checkbox"]):not([type="range"]), select, textarea) {
   min-width: 0;
