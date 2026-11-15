@@ -1,0 +1,73 @@
+T2 主进程验收（Windows / Electron）
+基线 main 66c457b，数据与运行时临时目录按工作树隔离。
+npm run typecheck
+
+> garment-studio@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+
+Exit code 0
+npm test
+
+> garment-studio@0.1.0 test
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.0 D:/yunying_project/aicg学习/imagerunning-wt/T2/client
+
+
+ Test Files  5 passed (5)
+      Tests  78 passed (78)
+   Start at  01:29:11
+   Duration  3.23s (tests 89%, transform 6%, import 5%)
+
+Exit code 0
+npm run test:e2e
+
+> garment-studio@0.1.0 test:e2e
+> npm run build && playwright test
+
+
+> garment-studio@0.1.0 build
+> electron-vite build
+
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 31 modules transformed.
+rendering chunks...
+out/main/index.js  121.79 kB
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/main/paths.ts is dynamically imported by src/main/store/index.ts but also statically imported by src/main/backend.ts, src/main/index.ts, src/main/settings/index.ts, dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/main/settings/index.ts is dynamically imported by src/main/store/file.ts but also statically imported by src/main/backend.ts, dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/main/ipc/events.ts is dynamically imported by src/main/store/file.ts but also statically imported by src/main/demo/backend.ts, src/main/index.ts, dynamic import will not move module into another chunk.
+
+✓ built in 24ms
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  1.53 kB
+
+✓ built in 6ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 19 modules transformed.
+rendering chunks...
+out/renderer/index.html                  0.61 kB
+out/renderer/assets/index-WcdRqzpN.js  585.88 kB
+
+✓ built in 58ms
+
+Running 2 tests using 1 worker
+
+(node:45860) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\T0-smoke.spec.ts:23:1 › 演示模式启动：标题、样例任务、素材缩略图与模拟生成 (4.2s)
+  ok 2 tests\e2e\T2-store.spec.ts:11:1 › 真实模式导入、分配、编辑，退出后重开状态一致 (2.9s)
+
+  2 passed (7.6s)
+Exit code 0

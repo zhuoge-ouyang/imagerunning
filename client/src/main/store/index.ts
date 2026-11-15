@@ -5,7 +5,9 @@
  */
 import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResult } from '@shared/ipc';
 import type { Asset, AssetOrigin, Id, Project, ProjectSummary, Sha256 } from '@shared/types';
-import { notImplemented } from '../util/notImplemented';
+import { FileProjectStore } from './file';
+
+export { FileProjectStore } from './file';
 
 export interface ProjectStore {
   /** 任务列表，按更新时间倒序 */
@@ -34,63 +36,14 @@ export interface ProjectStore {
   projectDir(id: Id): string;
 }
 
-function todo(method: string): never {
-  return notImplemented(`store.${method}`, 'T2');
-}
+const fileStore = new FileProjectStore();
+let current: ProjectStore = fileStore;
 
-/** 正式的文件存储（T2 实现）。T0 只占位：每个方法都抛 NOT_IMPLEMENTED */
-export class FileProjectStore implements ProjectStore {
-  async list(): Promise<ProjectSummary[]> {
-    return todo('list');
-  }
-  async create(_input: CreateProjectInput): Promise<Project> {
-    return todo('create');
-  }
-  async open(_id: Id): Promise<Project> {
-    return todo('open');
-  }
-  async get(_id: Id): Promise<Project> {
-    return todo('get');
-  }
-  async duplicate(_id: Id, _input: DuplicateProjectInput): Promise<Project> {
-    return todo('duplicate');
-  }
-  async rename(_id: Id, _name: string): Promise<Project> {
-    return todo('rename');
-  }
-  async remove(_id: Id): Promise<void> {
-    return todo('remove');
-  }
-  async applyEdit(_id: Id, _command: EditCommand): Promise<Project> {
-    return todo('applyEdit');
-  }
-  async mutate(_id: Id, _fn: (draft: Project) => void, _reason: string): Promise<Project> {
-    return todo('mutate');
-  }
-  async pickAndImport(_id: Id): Promise<ImportResult> {
-    return todo('pickAndImport');
-  }
-  async importFiles(_id: Id, _paths: string[]): Promise<ImportResult> {
-    return todo('importFiles');
-  }
-  async importClipboard(_id: Id): Promise<ImportResult> {
-    return todo('importClipboard');
-  }
-  async importBytes(_id: Id, _data: Uint8Array, _fileName: string): Promise<ImportResult> {
-    return todo('importBytes');
-  }
-  async saveGeneratedAsset(_id: Id, _data: Uint8Array, _origin: AssetOrigin): Promise<Asset> {
-    return todo('saveGeneratedAsset');
-  }
-  async assetPath(_id: Id, _assetId: Sha256, _variant: 'thumb' | 'full'): Promise<string> {
-    return todo('assetPath');
-  }
-  projectDir(_id: Id): string {
-    return todo('projectDir');
-  }
+if (process.versions.electron) {
+  void Promise.all([import('electron'), import('../paths')]).then(([{ app, dialog }, { isDemo }]) => {
+    if (!isDemo()) fileStore.registerQuitHandler(app, dialog);
+  }).catch((err: unknown) => console.error('[file-store] 注册退出刷盘失败：', err));
 }
-
-let current: ProjectStore = new FileProjectStore();
 
 export function getStore(): ProjectStore {
   return current;

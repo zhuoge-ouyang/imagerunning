@@ -11,34 +11,34 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { ulid } from 'ulid';
-import { ANGLES, OUTFIT_LAYOUT } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResult } from '@shared/ipc';
 import type {
-  Angle,
   Asset,
   AssetOrigin,
   Id,
-  ImageMime,
-  OutfitType,
   Project,
   ProjectSummary,
   Sha256,
-  ViewSlot,
 } from '@shared/types';
 import { toAppError } from '../ipc/channels';
-import { applyEditCommand, invalidCommand } from './edit';
-import { createEmptyProject, summarizeProject } from './factory';
+import { notImplemented } from '../util/notImplemented';
+import {
+  emptyImportResult, MIME_EXT, pickImageFiles, readClipboardImage, readImageSize, sniffImageMime, toBuffer,
+} from './assets';
+import { applyEditCommand } from './edit';
+import { createEmptyProject, referencedAssets, summarizeProject } from './factory';
 import type { ProjectStore } from './index';
+import { ASSET_ID_PATTERN, describe, invalidCommand, PROJECT_ID_PATTERN, validName, validOutfitType } from './validation';
 
-const MIME_EXT: Record<ImageMime, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-};
-const ASSET_ID_PATTERN = /^[0-9a-f]{64}$/;
+export { sniffImageMime } from './assets';
+
 const ASSET_FILE_PATTERN = /^assets\/[0-9a-f]{64}\.[a-z0-9]{2,5}$/;
-const PROJECT_ID_PATTERN = /^[0-9A-Za-z_-]{1,64}$/;
+
+const DEMO_PENDING_EDITS = new Set<EditCommand['type']>([
+  'setOutfitType', 'setSlotTextOnly', 'addAux', 'updateAux', 'removeAux',
+  'addDetail', 'updateDetail', 'removeDetail', 'setRefOverrides',
+]);
 
 export interface MemoryStoreOptions {
   /** 素材文件根目录，默认 <系统临时目录>/garment-studio-memory */
@@ -51,79 +51,6 @@ export interface MemoryStoreOptions {
 
 function nowIso(): string {
   return new Date().toISOString();
-}
-
-function describe(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function emptyImportResult(): ImportResult {
-  return { assets: [], warnings: [], errors: [] };
-}
-
-function matchesAt(data: Uint8Array, offset: number, bytes: readonly number[]): boolean {
-  if (data.length < offset + bytes.length) return false;
-  return bytes.every((byte, i) => data[offset + i] === byte);
-}
-
-/** 按文件头识别图片格式；不是 PNG / JPEG / WebP 时返回 null */
-export function sniffImageMime(data: Uint8Array): ImageMime | null {
-  if (matchesAt(data, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
-  if (matchesAt(data, 0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
-  // RIFF....WEBP
-  if (matchesAt(data, 0, [0x52, 0x49, 0x46, 0x46]) && matchesAt(data, 8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
-  return null;
-}
-
-function toBuffer(input: unknown, label: string): Buffer {
-  if (Buffer.isBuffer(input)) return input;
-  if (input instanceof Uint8Array) return Buffer.from(input.buffer, input.byteOffset, input.byteLength);
-  if (input instanceof ArrayBuffer) return Buffer.from(input);
-  throw invalidCommand(`${label}：图片数据必须是 Uint8Array`);
-}
-
-async function readImageSize(data: Buffer, label: string): Promise<{ width: number; height: number }> {
-  try {
-    const { default: sharp } = await import('sharp');
-    const meta = await sharp(data).metadata();
-    if (!meta.width || !meta.height) throw new Error('读不到图片尺寸');
-    // EXIF 方向 5–8 需要旋转 90°：显示尺寸要交换宽高
-    return (meta.orientation ?? 1) >= 5
-      ? { width: meta.height, height: meta.width }
-      : { width: meta.width, height: meta.height };
-  } catch (err) {
-    throw new StudioError(makeError('ASSET_READ_FAILED', `${label}：${describe(err)}`));
-  }
-}
-
-function validName(name: unknown): string {
-  if (typeof name !== 'string' || name.trim() === '') throw invalidCommand('任务名不能为空');
-  return name.trim();
-}
-
-function validOutfitType(value: unknown): OutfitType {
-  if (typeof value !== 'string' || !Object.hasOwn(OUTFIT_LAYOUT, value)) {
-    throw invalidCommand(`未知的品类组合：${String(value)}`);
-  }
-  return value as OutfitType;
-}
-
-/** 模特与服装（视角、辅助参考、特写）引用到的全部素材 */
-function referencedAssets(project: Project): Set<Sha256> {
-  const ids = new Set<Sha256>();
-  const addViews = (views: Record<Angle, ViewSlot>): void => {
-    for (const angle of ANGLES) {
-      const assetId = views[angle].assetId;
-      if (assetId) ids.add(assetId);
-    }
-  };
-  addViews(project.model.views);
-  for (const garment of project.garments) {
-    addViews(garment.views);
-    for (const aux of garment.aux) ids.add(aux.assetId);
-    for (const detail of garment.details) ids.add(detail.assetId);
-  }
-  return ids;
 }
 
 export class MemoryProjectStore implements ProjectStore {
@@ -222,6 +149,11 @@ export class MemoryProjectStore implements ProjectStore {
   }
 
   async applyEdit(id: Id, command: EditCommand): Promise<Project> {
+    // 演示模式沿用 T0 的编辑子集。真实模式由文件存储启用完整命令。
+    if (command && DEMO_PENDING_EDITS.has(command.type)) {
+      this.mustGet(id);
+      return notImplemented(`applyEdit.${command.type}`, 'T2');
+    }
     return this.mutate(id, (draft) => applyEditCommand(draft, command), `edit:${String(command?.type)}`);
   }
 
@@ -239,16 +171,7 @@ export class MemoryProjectStore implements ProjectStore {
 
   async pickAndImport(id: Id): Promise<ImportResult> {
     this.mustGet(id);
-    const { BrowserWindow, dialog } = await import('electron');
-    const options: Electron.OpenDialogOptions = {
-      title: '导入图片',
-      properties: ['openFile', 'multiSelections'],
-      filters: [{ name: '图片（PNG、JPG、WebP）', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
-    };
-    const owner = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-    const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
-    if (picked.canceled || picked.filePaths.length === 0) return emptyImportResult();
-    return this.importFiles(id, picked.filePaths);
+    return this.importFiles(id, await pickImageFiles());
   }
 
   /** 逐个导入；单个文件失败记入 errors，不影响其他文件 */
@@ -277,13 +200,7 @@ export class MemoryProjectStore implements ProjectStore {
   /** Electron 45 的 clipboard 是 W3C 风格的异步接口（已没有 readImage）：取第一个带 image/png 的条目 */
   async importClipboard(id: Id): Promise<ImportResult> {
     this.mustGet(id);
-    const { clipboard } = await import('electron');
-    const items = await clipboard.read();
-    const item = items.find((entry) => entry.types.includes('image/png'));
-    if (!item) throw new StudioError(makeError('CLIPBOARD_EMPTY'));
-    const blob = await item.getType('image/png');
-    const data = new Uint8Array(await blob.arrayBuffer());
-    if (data.byteLength === 0) throw new StudioError(makeError('CLIPBOARD_EMPTY'));
+    const data = await readClipboardImage();
     const asset = await this.storeAsset(id, data, { type: 'paste' }, '剪贴板图片');
     this.notify(id);
     return { assets: [asset], warnings: [], errors: [] };
