@@ -1,28 +1,48 @@
-/**
- * 生成门面（T3 实现）：就绪检查、预览、排队、取消、队列快照
- */
 import type { GenerateRequest } from '@shared/ipc';
 import type { Angle, Id, Job, JobSpec, QueueSnapshot, Readiness } from '@shared/types';
-import { notImplemented } from '../util/notImplemented';
+import { broadcast } from '../ipc/events';
+import { getSettings } from '../settings';
+import { getStore } from '../store';
+import { GenerationQueue } from './queue';
+import { readinessFor } from './readiness';
+import { buildSeeds, compileSpec, validateAngle } from './spec';
 
-const OWNER = 'T3';
+let runner: GenerationQueue | undefined;
 
-export async function readiness(_projectId: Id): Promise<Readiness> {
-  return notImplemented('generation.readiness', OWNER);
+function generationQueue(): GenerationQueue {
+  // In real mode, the store is registered before the queue starts. Keep a single worker.
+  return runner ??= new GenerationQueue(getStore(), getSettings, broadcast);
 }
 
-export async function preview(_projectId: Id, _angle: Angle): Promise<JobSpec> {
-  return notImplemented('generation.preview', OWNER);
+export function initializeGeneration(): Promise<void> {
+  return generationQueue().initialize();
 }
 
-export async function enqueue(_projectId: Id, _request: GenerateRequest): Promise<Job[]> {
-  return notImplemented('generation.enqueue', OWNER);
+export function resumeGenerationRecovery(): void {
+  runner?.connectionAvailable();
 }
 
-export async function cancel(_jobId: Id): Promise<void> {
-  return notImplemented('generation.cancel', OWNER);
+export async function readiness(projectId: Id): Promise<Readiness> {
+  const [project, { comfy }] = await Promise.all([getStore().get(projectId), getSettings()]);
+  return readinessFor(runner?.withLiveJobStatus(project) ?? project, comfy.model);
 }
 
-export async function queue(): Promise<QueueSnapshot> {
-  return notImplemented('generation.queue', OWNER);
+export async function preview(projectId: Id, angle: Angle): Promise<JobSpec> {
+  validateAngle(angle);
+  const [project, { comfy }] = await Promise.all([getStore().get(projectId), getSettings()]);
+  const { spec } = compileSpec(project, angle, comfy.model);
+  spec.seeds = buildSeeds(project.output, project.output.candidates);
+  return spec;
+}
+
+export function enqueue(projectId: Id, request: GenerateRequest): Promise<Job[]> {
+  return generationQueue().enqueue(projectId, request);
+}
+
+export function cancel(jobId: Id): Promise<void> {
+  return generationQueue().cancel(jobId);
+}
+
+export function queue(): Promise<QueueSnapshot> {
+  return generationQueue().snapshot();
 }

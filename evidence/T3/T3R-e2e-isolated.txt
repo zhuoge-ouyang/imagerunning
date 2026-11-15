@@ -1,0 +1,56 @@
+隔离配置：e2e 用临时 userData，默认关闭宿主机显存扫描。T3 专项在自己的 Electron fixture 开启模拟扫描。
+npm run test:e2e
+
+> garment-studio@0.1.0 test:e2e
+> npm run build && playwright test
+
+
+> garment-studio@0.1.0 build
+> electron-vite build
+
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 43 modules transformed.
+rendering chunks...
+out/main/index.js  181.51 kB
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/main/ipc/events.ts is dynamically imported by src/main/store/file.ts but also statically imported by src/main/comfy/index.ts, src/main/demo/backend.ts, src/main/generation/index.ts, src/main/index.ts, dynamic import will not move module into another chunk.
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/main/paths.ts is dynamically imported by src/main/store/index.ts but also statically imported by src/main/backend.ts, src/main/index.ts, src/main/settings/index.ts, dynamic import will not move module into another chunk.
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/main/settings/index.ts is dynamically imported by src/main/store/file.ts but also statically imported by src/main/backend.ts, src/main/comfy/index.ts, src/main/generation/index.ts, dynamic import will not move module into another chunk.
+
+✓ built in 36ms
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  1.53 kB
+
+✓ built in 10ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2114 modules transformed.
+rendering chunks...
+out/renderer/index.html                   0.68 kB
+out/renderer/assets/index-BJXIuFhC.css   24.60 kB
+out/renderer/assets/index-_WML51pd.js   704.57 kB
+
+✓ built in 263ms
+
+Running 9 tests using 1 worker
+
+(node:65056) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\T0-smoke.spec.ts:14:1 › 演示模式启动：标题、样例任务、素材缩略图与模拟生成 (4.5s)
+  ok 2 tests\e2e\T1-workbench.spec.ts:63:1 › 演示状态、弹窗、错误、快捷键及实际生成 (9.8s)
+  ok 3 tests\e2e\T1-workbench.spec.ts:229:3 › 窗口 1280×800 @ 100% (773ms)
+  ok 4 tests\e2e\T1-workbench.spec.ts:229:3 › 窗口 1487×1058 @ 125% (833ms)
+  ok 5 tests\e2e\T1-workbench.spec.ts:229:3 › 窗口 1487×1058 @ 150% (930ms)
+  ok 6 tests\e2e\T2-store.spec.ts:25:1 › 真实模式导入、分配、编辑，退出后重开状态一致 (2.7s)
+  ok 7 tests\e2e\T3-connection.spec.mts:11:1 › 真实模式通过 IPC 检查和复用模拟 ComfyUI (796ms)
+  ok 8 tests\e2e\T3-ui.spec.mts:73:1 › 真实模式保存连接设置，生成待审核结果，再显示执行失败的原因和恢复动作 (9.3s)
+  ok 9 tests\e2e\T3-ui.spec.mts:140:1 › 真实模式重开后出现显存确认，跳过不释放，确认后仅调用模拟服务的 /free (1.8s)
+
+  9 passed (32.2s)
+exit code 0

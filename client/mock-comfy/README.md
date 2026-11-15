@@ -40,8 +40,8 @@ await mock.close();
 
 | 接口 | 说明 |
 |---|---|
-| `POST /__mock/config` | `{ "fail": 模式, "durationMs": 毫秒 }`，改变之后的行为 |
-| `GET /__mock/state` | 当前配置、计数（prompts、uploads、interrupts、frees）、正在执行与排队的任务 |
+| `POST /__mock/config` | `{ "fail": 模式, "durationMs": 毫秒 }`，改变之后的行为。可传入 websocketEnabled: false 关闭已有测试连接并拒绝升级，传 true 恢复 |
+| `GET /__mock/state` | 当前配置、计数（prompts、uploads、interrupts、frees）、正在执行与排队的任务、WebSocket 连接总数（websocketConnections）和历史读取总数（historyReads） |
 
 故障模式：
 

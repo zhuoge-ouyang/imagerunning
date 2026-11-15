@@ -1,0 +1,65 @@
+{
+  "report": {
+    "at": "2026-11-15T06:58:20.142Z",
+    "ok": true,
+    "checks": [
+      {
+        "id": "service",
+        "ok": true,
+        "message": "ComfyUI 服务可达。",
+        "detail": null
+      },
+      {
+        "id": "nodes",
+        "ok": true,
+        "message": "所需节点齐全。",
+        "detail": null
+      },
+      {
+        "id": "models",
+        "ok": true,
+        "message": "所需模型权重齐全。",
+        "detail": null
+      }
+    ],
+    "device": {
+      "name": "cuda:0 Mock GPU : cudaMallocAsync",
+      "vramTotalMB": 12282,
+      "vramFreeMB": 9216
+    },
+    "comfyVersion": "0.45.0-mock",
+    "managedByApp": false
+  },
+  "started": {
+    "at": "2026-11-15T06:58:20.152Z",
+    "ok": true,
+    "checks": [
+      {
+        "id": "service",
+        "ok": true,
+        "message": "ComfyUI 服务可达。",
+        "detail": null
+      },
+      {
+        "id": "nodes",
+        "ok": true,
+        "message": "所需节点齐全。",
+        "detail": null
+      },
+      {
+        "id": "models",
+        "ok": true,
+        "message": "所需模型权重齐全。",
+        "detail": null
+      }
+    ],
+    "device": {
+      "name": "cuda:0 Mock GPU : cudaMallocAsync",
+      "vramTotalMB": 12282,
+      "vramFreeMB": 9216
+    },
+    "comfyVersion": "0.45.0-mock",
+    "managedByApp": false
+  },
+  "eventOk": true
+}

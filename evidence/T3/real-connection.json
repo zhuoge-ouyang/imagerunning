@@ -1,0 +1,31 @@
+{
+  "at": "2026-11-15T06:54:11.578Z",
+  "ok": true,
+  "checks": [
+    {
+      "id": "service",
+      "ok": true,
+      "message": "ComfyUI 服务可达。",
+      "detail": null
+    },
+    {
+      "id": "nodes",
+      "ok": true,
+      "message": "所需节点齐全。",
+      "detail": null
+    },
+    {
+      "id": "models",
+      "ok": true,
+      "message": "所需模型权重齐全。",
+      "detail": null
+    }
+  ],
+  "device": {
+    "name": "cuda:0 NVIDIA GeForce RTX 4070 Ti : cudaMallocAsync",
+    "vramTotalMB": 12282,
+    "vramFreeMB": 1429
+  },
+  "comfyVersion": "0.45.0",
+  "managedByApp": false
+}

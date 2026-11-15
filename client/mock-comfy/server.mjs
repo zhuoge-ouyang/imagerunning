@@ -228,6 +228,9 @@ class MockComfy {
     this.dirs = { root: dir, input: join(dir, 'input'), output: join(dir, 'output'), temp: join(dir, 'temp') };
     this.config = { fail: 'none', durationMs };
     this.counters = { prompts: 0, uploads: 0, interrupts: 0, frees: 0 };
+    this.websocketEnabled = true;
+    this.websocketConnections = 0;
+    this.historyReads = 0;
     this.number = 0;
     this.pending = [];
     this.running = null;
@@ -259,7 +262,7 @@ class MockComfy {
     this.wss = new WebSocketServer({ noServer: true });
     this.server.on('upgrade', (req, socket, head) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (url.pathname !== '/ws') {
+      if (url.pathname !== '/ws' || !this.websocketEnabled) {
         socket.destroy();
         return;
       }
@@ -295,6 +298,7 @@ class MockComfy {
   onSocket(ws, url) {
     const clientId = url.searchParams.get('clientId') || randomUUID().replace(/-/g, '');
     this.clients.set(clientId, ws);
+    this.websocketConnections += 1;
     ws.on('close', () => {
       if (this.clients.get(clientId) === ws) this.clients.delete(clientId);
     });
@@ -342,6 +346,7 @@ class MockComfy {
     if (method === 'GET' && path === '/history') return sendJson(res, 200, Object.fromEntries(this.history));
     if (method === 'GET' && path.startsWith('/history/')) {
       const id = decodeURIComponent(path.slice('/history/'.length));
+      this.historyReads += 1;
       const entry = this.history.get(id);
       return sendJson(res, 200, entry ? { [id]: entry } : {});
     }
@@ -387,6 +392,8 @@ class MockComfy {
       return sendJson(res, 200, {
         config: this.config,
         counters: this.counters,
+        websocketConnections: this.websocketConnections,
+        historyReads: this.historyReads,
         running: this.running?.promptId ?? null,
         pending: this.pending.map((item) => item.promptId),
         dir: this.dirs.root,
@@ -394,6 +401,12 @@ class MockComfy {
     }
     if (method === 'POST' && path === '/__mock/config') {
       const body = await readJson(req);
+      if (typeof body.websocketEnabled === 'boolean') {
+        this.websocketEnabled = body.websocketEnabled;
+        if (!this.websocketEnabled) {
+          for (const ws of this.clients.values()) ws.terminate();
+        }
+      }
       if (body.fail !== undefined) {
         if (!FAIL_MODES.includes(body.fail)) throw new HttpError(400, `unknown fail mode: ${body.fail}`);
         this.config.fail = body.fail;

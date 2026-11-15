@@ -1,0 +1,73 @@
+npm run typecheck
+
+
+> garment-studio@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+
+
+exit code 0
+
+npm run test
+
+
+> garment-studio@0.1.0 test
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.0 D:/yunying_project/aicg学习/imagerunning-wt/T3/client
+
+
+ Test Files  7 passed | 1 skipped (8)
+      Tests  54 passed | 1 skipped (55)
+   Start at  01:34:08
+   Duration  5.70s (tests 91%, import 6%, transform 3%)
+
+
+exit code 0
+
+npm run test:e2e
+
+
+> garment-studio@0.1.0 test:e2e
+> npm run build && playwright test
+
+
+> garment-studio@0.1.0 build
+> electron-vite build
+
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 38 modules transformed.
+rendering chunks...
+out/main/index.js  150.03 kB
+
+✓ built in 24ms
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  1.53 kB
+
+✓ built in 6ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 19 modules transformed.
+rendering chunks...
+out/renderer/index.html                  0.61 kB
+out/renderer/assets/index-WcdRqzpN.js  585.88 kB
+
+✓ built in 56ms
+
+Running 2 tests using 1 worker
+
+(node:32316) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\T0-smoke.spec.ts:23:1 › 演示模式启动：标题、样例任务、素材缩略图与模拟生成 (4.1s)
+  ok 2 tests\e2e\T3-connection.spec.mts:11:1 › 真实模式通过 IPC 检查和复用模拟 ComfyUI (763ms)
+
+  2 passed (5.3s)
+
+exit code 0

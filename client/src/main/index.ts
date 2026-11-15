@@ -6,6 +6,8 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu } from 'electron';
 import { createRealBackend, type MainBackend } from './backend';
+import { initializeComfy } from './comfy';
+import { initializeGeneration } from './generation';
 import { createDemoBackend } from './demo/backend';
 import { seedDemoProjects } from './demo/data';
 import { broadcast } from './ipc/events';
@@ -107,6 +109,15 @@ function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
+
+  if (!isDemo()) {
+    win.webContents.once('did-finish-load', () => {
+      void initializeGeneration()
+        .catch((error: unknown) => console.warn('[generation] 恢复队列失败：', describeError(error)))
+        .then(initializeComfy)
+        .catch((error: unknown) => console.warn('[comfy] 启动检查失败：', error));
+    });
+  }
 
   win.once('ready-to-show', () => {
     win.show();

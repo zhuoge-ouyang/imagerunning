@@ -7,6 +7,7 @@ import type { Angle, AppSettings, GpuScan, Id, OutfitType, Project, TemplateSumm
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
 import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
 import { GpuDialog } from '../features/connection/GpuDialog';
+import { useGenerationStatus, waitingCount } from '../features/connection/generationStatus';
 import { SettingsDialog } from '../features/connection/SettingsDialog';
 import { PromptPanel, type PromptTab } from '../features/prompt/PromptPanel';
 import { Comparison } from '../features/review/Comparison';
@@ -70,6 +71,7 @@ export function Workbench() {
   const actualDemoJob = demoJob?.projectId === opened?.id && demoJob ? opened?.jobs[demoJob.id] : undefined;
 
   useEffect(connectWorkbench, []);
+  useGenerationStatus();
   useEffect(() => { setCommonTab(false); }, [opened?.id, angle]);
 
   const dismissFailure = () => useWorkbench.setState({ failure: null });
@@ -189,15 +191,20 @@ export function Workbench() {
   function saveSettings(patch: DeepPartial<AppSettings>) {
     void run('保存设置失败', async () => {
       const next = await window.api.settings.update(patch);
-      if (next.comfy.url !== settings?.comfy.url) useWorkbench.setState({ connection: null });
       useWorkbench.setState({ settings: next });
-      close();
+      if (demo) {
+        close();
+      } else {
+        useWorkbench.setState({ connection: null });
+        const connection = await window.api.comfy.check();
+        useWorkbench.setState({ connection });
+      }
       setNotice('设置已保存');
     });
   }
 
   function releaseGpu(ids: Id[], mode: 'free' | 'close') {
-    if (!demo) return;
+    if (!demo && mode === 'close') return;
     void run('处理显存占用失败', async () => {
       for (const id of ids) {
         const scan: GpuScan = await window.api.gpu.release(id, mode, true);
@@ -330,6 +337,7 @@ export function Workbench() {
           onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))}
           onTemplate={showTemplates} onOptimize={optimize} onFinal={() => open({ type: 'final' })} />
         <div className={styles.bottom}>
+          {waitingCount(queue, project.id) > 0 && <span role="status">等待 ComfyUI 恢复</span>}
           {actualDemoJob && <span data-testid="gen-status" className={styles.srOnly} role="status">
             {actualDemoJob.status === 'done' ? '背面已完成' : actualDemoJob.status === 'running' ? '背面生成中'
               : actualDemoJob.status === 'failed' ? '背面生成失败' : actualDemoJob.status === 'canceled' ? '背面生成已取消' : '背面排队'}
