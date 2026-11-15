@@ -67,6 +67,30 @@ describe('T3 参考分配与哈希', () => {
     expect(overridden[6].key).toBe('garment:g1:view:front');
   });
 
+  it('只把已通过的正面选中结果作为侧背的最后一张可选参考', () => {
+    const project = projectOf();
+    const resultAsset = image(project, 50).assetId!;
+    const otherAsset = image(project, 51).assetId!;
+    const jobSpec = compileSpec(project, 'front', DEFAULT_MODEL_CONFIG).spec;
+    project.results.first = {
+      id: 'first', jobId: 'j', kind: 'fitting', target: null, angle: 'front', assetId: resultAsset,
+      seed: 1, candidateIndex: 0, hashes: jobSpec.hashes, inferred: false, durationMs: 0, createdAt: project.createdAt,
+    };
+    project.results.second = { ...project.results.first, id: 'second', assetId: otherAsset };
+    expect(allocateReferences(project, 'back').inputs).toHaveLength(2);
+    const include = { op: 'include', key: refKey.result('front') } as const;
+    for (const angle of ['front', 'side', 'back'] as const) project.angles[angle].refOverrides.push(include);
+    project.angles.front.selectedResultId = 'first';
+    project.angles.front.review = 'pending';
+    expect(allocateReferences(project, 'side').inputs).toHaveLength(3);
+    project.angles.front.review = 'approved';
+    expect(allocateReferences(project, 'front').inputs).toHaveLength(2);
+    const before = compileSpec(project, 'back', DEFAULT_MODEL_CONFIG).spec;
+    expect(before.inputs.at(-1)).toMatchObject({ picture: 3, assetId: resultAsset, role: 'consistency', label: '正面成片（已通过）' });
+    project.angles.front.selectedResultId = 'second';
+    expect(compileSpec(project, 'back', DEFAULT_MODEL_CONFIG).spec.hashes.refs).not.toBe(before.hashes.refs);
+  });
+
   it('分项哈希稳定，保留文本原文，可单独检测参考顺序、镜像和设置变化', () => {
     const project = projectOf();
     const { spec } = compileSpec(project, 'side', DEFAULT_MODEL_CONFIG);

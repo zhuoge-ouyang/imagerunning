@@ -14,7 +14,7 @@ export function validateAngle(angle: Angle): Angle {
   return angle;
 }
 
-export function usableView(project: Project, slot: ViewSlot): slot is ViewSlot & { assetId: Sha256 } {
+function usableView(project: Project, slot: ViewSlot): slot is ViewSlot & { assetId: Sha256 } {
   return (slot.source === 'original' || (slot.source === 'ai_fill' && slot.fillApproved)) &&
     slot.assetId !== null && Object.hasOwn(project.assets, slot.assetId);
 }
@@ -61,6 +61,14 @@ export function allocateReferences(project: Project, angle: Angle): { inputs: Jo
       }, ref.useIn.includes(angle));
     }
   }
+  const front = project.angles.front;
+  const approved = front.review === 'approved' && front.selectedResultId ? project.results[front.selectedResultId] : undefined;
+  if (angle !== 'front' && approved?.angle === 'front' && approved.kind === 'fitting') {
+    add({
+      key: refKey.result('front'), assetId: approved.assetId, role: 'consistency',
+      garmentId: null, mirrored: false, label: '正面成片（已通过）', inferred: approved.inferred,
+    }, false);
+  }
   for (const { op, key } of project.angles[angle].refOverrides) {
     // Picture 1 is always the current angle's edit canvas, even for imported overrides.
     if (key === baseKey) continue;
@@ -69,7 +77,11 @@ export function allocateReferences(project: Project, angle: Angle): { inputs: Jo
   }
   const inputs: JobInput[] = [];
   let inferred = false;
-  for (const key of selected) {
+  // Keep the optional approved result after all garment references, even after manual overrides.
+  const frontKey = refKey.result('front');
+  const keys = [...selected].filter((key) => key !== frontKey);
+  if (selected.has(frontKey)) keys.push(frontKey);
+  for (const key of keys) {
     const ref = available.get(key)!;
     inferred ||= ref.inferred;
     const { inferred: _inferred, ...input } = ref;

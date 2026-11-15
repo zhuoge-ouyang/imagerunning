@@ -37,7 +37,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'T3-gpu-'));
   mock = await startMockComfy({ port: 0, dir });
   const settings = defaultSettings({ dataDir: dir, comfyInstallDir: '' });
-  settings.comfy.url = mock.url;
+  settings.comfy.url = 'http://127.0.0.1:1';
   settings.gpu.watchPorts = [mock.port];
   state.settings.mockResolvedValue(settings);
   simulateGpu(4242);
@@ -70,4 +70,11 @@ it('确认后的 PID 发生变化时拒绝关闭', async () => {
     appError: { code: 'GPU_RELEASE_FAILED' },
   });
   expect(state.taskkill).not.toHaveBeenCalled();
+});
+
+it('已配置的 ComfyUI 即使由用户启动，也不会被列为可释放的其他进程', async () => {
+  const settings = await state.settings();
+  settings.comfy.url = mock.url;
+  await expect(gpuScan()).resolves.toMatchObject({ occupants: [], device: { vramTotalMB: 12282 } });
+  expect(state.broadcast).not.toHaveBeenCalled();
 });

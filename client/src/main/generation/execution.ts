@@ -17,7 +17,7 @@ export async function referenceBytes(store: ProjectStore, project: Project, inpu
     const path = await store.assetPath(project.id, input.assetId, 'full');
     const data = await readFile(path, { signal });
     return input.mirrored
-      ? { name: asset.id + '-m.png', data: await sharp(data).flop().png().toBuffer(), mime: 'image/png' }
+      ? { name: asset.id + '-m.png', data: await sharp(data).autoOrient().flop().png().toBuffer(), mime: 'image/png' }
       : { name: asset.id + '.' + EXTENSIONS[asset.mime], data, mime: asset.mime };
   } catch (error) {
     signal.throwIfAborted();
@@ -69,11 +69,10 @@ export async function fetchResult(
   const bytes = await client.view(image, signal);
   signal?.throwIfAborted();
   const id = ulid();
+  // The store deduplicates image bytes by hash; the serial worker writes each candidate once.
   const asset = await store.saveGeneratedAsset(projectId, bytes, { type: 'generated', jobId, resultId: id });
   await store.mutate(projectId, (draft) => {
     const job = draft.jobs[jobId];
-    // Recovery can see an already-saved result when the process exits before marking the job done.
-    if (job.resultIds.some((resultId) => draft.results[resultId]?.candidateIndex === candidateIndex)) return;
     const result: Result = {
       id, jobId, assetId: asset.id, kind: job.spec.kind, angle: job.spec.angle, target: job.spec.target,
       candidateIndex, seed: job.spec.seeds[candidateIndex], hashes: job.spec.hashes, inferred: job.spec.inferred,

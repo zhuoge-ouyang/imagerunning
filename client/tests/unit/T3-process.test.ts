@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { startMockComfy, type MockComfy } from '../../mock-comfy/server.mjs';
 import { defaultSettings } from '../../src/main/settings/pure';
-import { ensureService, managedPid, readLogTail } from '../../src/main/comfy/process';
+import { ensureService, launchArgs, managedPid, readLogTail } from '../../src/main/comfy/process';
 
 let dir: string;
 let mock: MockComfy;
@@ -15,6 +15,12 @@ beforeEach(async () => {
 afterEach(async () => {
   await mock.close();
   await rm(dir, { recursive: true });
+});
+
+it('启动参数明确禁用自动开浏览器，剔除自动启动项并保留原有禁用项', () => {
+  expect(launchArgs(['--port', '8189', '--auto-launch', '--auto-launch=yes']))
+    .toEqual(['--port', '8189', '--disable-auto-launch']);
+  expect(launchArgs(['--disable-auto-launch'])).toEqual(['--disable-auto-launch']);
 });
 
 it('复用监听端口上的 ComfyUI，安装路径为空时也无需创建进程', async () => {

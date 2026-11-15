@@ -162,6 +162,9 @@ export class ComfyClient {
       response = await fetch(new URL(path, this.base), { ...options, signal, redirect: 'error' });
     } catch (error) {
       options.signal?.throwIfAborted();
+      if (path === 'prompt' && timeout.aborted) {
+        throw new StudioError(makeError('COMFY_UNREACHABLE', '提交超时：/prompt 未在请求时限内响应'));
+      }
       const networkCode = code === 'GPU_RELEASE_FAILED' ? code : 'COMFY_UNREACHABLE';
       throw new StudioError(makeError(networkCode, '/' + path.split('?')[0] + '：' + describeError(error)));
     }
@@ -175,8 +178,23 @@ export class ComfyClient {
       return await parse(response);
     } catch (error) {
       options.signal?.throwIfAborted();
+      if (path === 'prompt' && timeout.aborted) {
+        throw new StudioError(makeError('COMFY_UNREACHABLE', '提交超时：/prompt 未在请求时限内响应'));
+      }
       if (error instanceof StudioError) throw error;
       throw new StudioError(makeError(code, '/' + path.split('?')[0] + '：' + describeError(error)));
     }
+  }
+}
+
+export const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+
+export async function probeStats(url: string, timeoutMs = 1500): Promise<ComfyStats | null> {
+  const client = new ComfyClient(url, timeoutMs);
+  try {
+    return await client.systemStats();
+  } catch (error) {
+    if (error instanceof StudioError && error.appError.code === 'COMFY_UNREACHABLE') return null;
+    throw error;
   }
 }

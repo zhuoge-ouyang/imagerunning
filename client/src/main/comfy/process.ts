@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { COMFY_DEFAULTS } from '@shared/constants';
 import { makeError, StudioError, type ErrorCode } from '@shared/errors';
 import type { AppSettings } from '@shared/types';
-import { ComfyClient, describeError } from './client';
+import { ComfyClient, describeError, LOOPBACK_HOSTS, probeStats } from './client';
 
 const exec = promisify(execFile);
 const START_TIMEOUT_MS = 120_000;
@@ -47,11 +47,10 @@ export function taskkill(pid: number): Promise<string> {
   return systemCommand('taskkill.exe', ['/PID', String(pid), '/T', '/F']);
 }
 
-export function probeService(url: string): Promise<boolean> {
-  return new ComfyClient(url, 1500).systemStats().then(() => true, (error: unknown) => {
-    if (error instanceof StudioError && error.appError.code === 'COMFY_UNREACHABLE') return false;
-    throw error;
-  });
+export function launchArgs(args: readonly string[]): string[] {
+  const flags = args.filter((arg) => !/^--auto-launch(?:=|$)/i.test(arg.trim()));
+  if (!flags.includes('--disable-auto-launch')) flags.push('--disable-auto-launch');
+  return flags;
 }
 
 function occupiedPort(host: string, port: number): Promise<boolean> {
@@ -112,7 +111,7 @@ export async function readLogTail(dataDir: string, lines: number): Promise<strin
 export async function ensureService(settings: LaunchSettings, dataDir: string): Promise<void> {
   let logPath: string | undefined;
   try {
-    if (await probeService(settings.url)) return;
+    if (await probeStats(settings.url)) return;
     if (!settings.installDir || !settings.pythonExe || !settings.mainPy) {
       throw new Error('请在全局设置中填写 ComfyUI 安装目录、Python 路径和 main.py 路径');
     }
@@ -123,13 +122,13 @@ export async function ensureService(settings: LaunchSettings, dataDir: string): 
     const deadline = Date.now() + START_TIMEOUT_MS;
     if (managedPid() === null) {
       const server = new URL(settings.url);
-      if (server.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(server.hostname)) {
+      if (server.protocol !== 'http:' || !LOOPBACK_HOSTS.includes(server.hostname)) {
         throw new Error('启动本地 ComfyUI 需要本机 HTTP 地址');
       }
       if (await occupiedPort(server.hostname.replace(/^\[|\]$/g, ''), Number(server.port || 80))) {
         throw new Error('配置的端口已被占用，但未返回 ComfyUI 服务信息');
       }
-      const args = settings.args.filter((arg) => !/^--auto-launch(?:=|$)/i.test(arg.trim()));
+      const args = launchArgs(settings.args);
       await mkdir(join(dataDir, 'logs'), { recursive: true });
       logPath = dailyLog(dataDir);
       const log = await open(logPath, 'a');
@@ -153,7 +152,7 @@ export async function ensureService(settings: LaunchSettings, dataDir: string): 
     const started = managed;
     while (Date.now() < deadline) {
       if (!started || started.failure !== null) throw new Error(started?.failure ?? '未找到启动记录');
-      if (await probeService(settings.url)) {
+      if (await probeStats(settings.url)) {
         if (started.failure !== null) throw new Error(started.failure);
         return;
       }

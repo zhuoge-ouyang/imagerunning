@@ -29,9 +29,11 @@ describe('T3 全局串行队列 × 模拟 ComfyUI', () => {
   let queue: GenerationQueue;
   let input: Buffer;
   let progress: JobProgress[];
+  let queueEvents: StudioEvents['queue:changed'][];
 
   function createQueue(): GenerationQueue {
     return new GenerationQueue(store, async () => settings, <E extends keyof StudioEvents>(event: E, payload: StudioEvents[E]) => {
+      if (event === 'queue:changed') queueEvents.push(payload as StudioEvents['queue:changed']);
       if (event === 'job:progress') progress.push((payload as StudioEvents['job:progress']).progress);
     });
   }
@@ -72,6 +74,7 @@ describe('T3 全局串行队列 × 模拟 ComfyUI', () => {
     settings.comfy.url = mock.url;
     settings.comfy.jobTimeoutSec = 5;
     progress = [];
+    queueEvents = [];
     queue = createQueue();
     input = await sharp(Buffer.from([255, 0, 0, 0, 0, 255]), { raw: { width: 2, height: 1, channels: 3 } }).png().toBuffer();
   });
@@ -169,6 +172,114 @@ describe('T3 全局串行队列 × 模拟 ComfyUI', () => {
     } finally {
       traffic.mockRestore();
     }
+  });
+
+  it('EXIF 方向为 6 的 JPEG 先转正再镜像，上传图的宽高对调', async () => {
+    input = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#505070' } })
+      .jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    expect((await sharp(input).metadata()).orientation).toBe(6);
+    const id = await project('竖拍镜像');
+    await store.applyEdit(id, { type: 'setSlotOptions', angle: 'front', mirrored: true, target: { type: 'model' } });
+    const [job] = await queue.enqueue(id, { kind: 'fitting', angles: ['front'], candidates: 1 });
+    const complete = await waitForJob(job, 'done');
+    const snapshot = await store.get(id);
+    const path = await store.assetPath(id, snapshot.results[complete.resultIds[0]].assetId, 'full');
+    expect(await sharp(await readFile(path)).metadata()).toMatchObject({ width: 40, height: 60, format: 'png' });
+  });
+
+  it.each([2, 4])('最终写盘失败 %s 次后保留结果，并解除角度锁', async (failures) => {
+    const id = await project('写盘测试');
+    const mutate = store.mutate.bind(store);
+    let attempts = 0;
+    const spy = vi.spyOn(store, 'mutate').mockImplementation((projectId, callback, reason) => {
+      if (reason === 'generation:finish' && ++attempts <= failures) {
+        return Promise.reject(new Error('模拟写盘权限错误'));
+      }
+      return mutate(projectId, callback, reason);
+    });
+    try {
+      const [job] = await queue.enqueue(id, { kind: 'fitting', angles: ['front'], candidates: 1 });
+      if (failures === 2) {
+        expect((await waitForJob(job, 'done')).resultIds).toHaveLength(1);
+        expect(attempts).toBe(3);
+      } else {
+        await vi.waitFor(() => expect(queueEvents.flatMap(({ items }) => items)).toContainEqual(expect.objectContaining({
+          jobId: job.id, status: 'failed', error: expect.objectContaining({ code: 'PROJECT_IO' }),
+        })), { timeout: 6000 });
+        expect(attempts).toBe(4);
+        const saved = await store.get(id);
+        expect(saved.jobs[job.id].status).toBe('running');
+        expect(saved.jobs[job.id].resultIds).toHaveLength(1);
+        expect(queue.withLiveJobStatus(saved).jobs[job.id].status).toBe('failed');
+        spy.mockRestore();
+        const [retry] = await queue.enqueue(id, { kind: 'fitting', angles: ['front'], candidates: 1 });
+        await waitForJob(retry, 'done');
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  }, 9000);
+
+  it.each(['retry', 'cancel', 'expire'])('启动时服务离线，保留恢复任务直到重查、取消或到期（%s）', async (action) => {
+    const id = await project('延迟恢复');
+    const snapshot = await store.get(id);
+    const spec = { ...compileSpec(snapshot, 'front', settings.comfy.model).spec, seeds: [42] };
+    const promptId = 'e2ee4109-a4cd-4f4f-b8d0-466b885f9a31';
+    const job: Job = {
+      id: 'stalled', projectId: id, spec, status: 'running', createdAt: snapshot.createdAt, startedAt: snapshot.createdAt,
+      finishedAt: null, comfyPromptIds: [promptId], resultIds: [], progress: null, error: null,
+    };
+    const url = mock.url;
+    const client = new ComfyClient(url);
+    const signal = AbortSignal.timeout(5000);
+    const path = await client.uploadImage(spec.inputs[0].assetId + '.png', uploadFolder(id), input, 'image/png', signal);
+    await client.submitPrompt(buildWorkflow(id, job.id, spec, [path, path], 0), 'recovery-test', promptId, signal);
+    await vi.waitFor(async () => expect((await client.history(promptId))?.status.completed).toBe(true));
+    await store.mutate(id, (draft) => { draft.jobs[job.id] = job; }, 'test');
+    settings.comfy.url = 'http://127.0.0.1:1';
+    await queue.initialize();
+    await vi.waitFor(async () => expect((await queue.snapshot()).items[0])
+      .toMatchObject({ jobId: job.id, status: 'running', waitingForComfy: true }));
+    expect((await store.get(id)).jobs[job.id].status).toBe('running');
+    if (action === 'cancel') {
+      await queue.cancel(job.id);
+      await waitForJob(job, 'canceled');
+    } else if (action === 'expire') {
+      const now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60_000);
+      try {
+        queue.connectionAvailable();
+        expect((await waitForJob(job, 'failed')).error?.code).toBe('COMFY_UNREACHABLE');
+      } finally {
+        clock.mockRestore();
+      }
+    } else {
+      settings.comfy.url = url;
+      queue.connectionAvailable();
+      expect((await waitForJob(job, 'done')).resultIds).toHaveLength(1);
+      expect((await state()).counters.prompts).toBe(1);
+    }
+  });
+
+  it('同端口模拟 ComfyUI 停止再启动后重试历史，确认服务已恢复才标记历史缺失', async () => {
+    const id = await project('同端口恢复');
+    const snapshot = await store.get(id);
+    const spec = { ...compileSpec(snapshot, 'front', settings.comfy.model).spec, seeds: [42] };
+    const job: Job = {
+      id: 'restarted', projectId: id, spec, status: 'running', createdAt: snapshot.createdAt, startedAt: snapshot.createdAt,
+      finishedAt: null, comfyPromptIds: ['missing-server-history'], resultIds: [], progress: null, error: null,
+    };
+    await store.mutate(id, (draft) => { draft.jobs[job.id] = job; }, 'test');
+    const { port } = mock;
+    await mock.close();
+    await queue.initialize();
+    await vi.waitFor(async () => expect((await queue.snapshot()).items[0])
+      .toMatchObject({ jobId: job.id, waitingForComfy: true }));
+    mock = await startMockComfy({ port, dir: join(dir, 'restarted') });
+    await new ComfyClient(mock.url).systemStats();
+    queue.connectionAvailable();
+    expect((await waitForJob(job, 'failed')).error?.code).toBe('COMFY_INTERRUPTED');
+    expect((await state()).counters.prompts).toBe(0);
   });
 
   it('WebSocket 断线后轮询历史；重开后使用同一个客户端重连', async () => {

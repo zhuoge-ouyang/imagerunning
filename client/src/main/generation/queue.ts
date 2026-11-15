@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { ulid } from 'ulid';
 import { ANGLES } from '@shared/constants';
 import { isAppError, makeError, StudioError, type AppError } from '@shared/errors';
 import type { GenerateRequest, StudioEvents } from '@shared/ipc';
-import type { AppSettings, Id, Job, JobProgress, JobStatus, Project, QueueSnapshot } from '@shared/types';
+import type { AppSettings, Id, Job, JobProgress, JobStatus, Project, QueueItem, QueueSnapshot } from '@shared/types';
 import { ComfyClient, describeError } from '../comfy/client';
 import { ComfyProgress } from '../comfy/progress';
 import type { ProjectStore } from '../store';
 import { fetchResult, phaseForNode, recordedDuration, referenceBytes, stopPrompt } from './execution';
-import { activeJob, requireReady } from './readiness';
+import { activeJob, readinessFor, requireReady } from './readiness';
 import { buildSeeds, compileSpec, validateAngle } from './spec';
 import { buildWorkflow, uploadFolder } from './workflow';
 
@@ -17,7 +18,15 @@ interface QueueEntry {
   projectName: string;
   controller: AbortController;
   task?: Promise<void>;
+  waitingForComfy?: boolean;
+  recoveryTimer?: ReturnType<typeof setTimeout>;
+  recoveryDeadline?: number;
+  failedRecoveryCandidates?: Set<number>;
 }
+
+const RECOVERY_MS = 30 * 60_000;
+const FINISH_RETRY_MS = [200, 1000, 3000];
+type LiveQueueItem = QueueItem & { waitingForComfy?: boolean; error?: Job['error'] };
 
 type Publish = <E extends keyof StudioEvents>(event: E, payload: StudioEvents[E]) => void;
 
@@ -29,7 +38,22 @@ function appError(error: unknown): AppError {
 
 export class GenerationQueue {
   private readonly entries = new Map<Id, QueueEntry>();
+  // Keep the disk record recoverable, but stop presenting it as active for this session.
+  private readonly diskFailures = new Map<Id, Job>();
+  private connectionRevision = 0;
   private initialized: Promise<void> | undefined;
+
+  withLiveJobStatus(project: Project): Project {
+    const failed = [...this.diskFailures.values()].filter((job) => job.projectId === project.id && project.jobs[job.id]);
+    if (!failed.length) return project;
+    return { ...project, jobs: { ...project.jobs, ...Object.fromEntries(failed.map((job) => [job.id, job])) } };
+  }
+
+  connectionAvailable(): void {
+    this.connectionRevision += 1;
+    for (const entry of this.entries.values()) entry.waitingForComfy = false;
+    this.startDrain();
+  }
   private draining: Promise<void> | undefined;
 
   constructor(
@@ -48,6 +72,7 @@ export class GenerationQueue {
   }
 
   private async load(): Promise<void> {
+    const deadline = Date.now() + RECOVERY_MS;
     const summaries = await this.store.list();
     const projects = await Promise.all(summaries.map(({ id }) => this.store.get(id)));
     const pending = projects.flatMap((project) => Object.values(project.jobs)
@@ -56,7 +81,12 @@ export class GenerationQueue {
     const startedFirst = (status: JobStatus) => status === 'queued' ? 1 : 0;
     pending.sort((a, b) => startedFirst(a.job.status) - startedFirst(b.job.status) ||
       a.job.createdAt.localeCompare(b.job.createdAt) || a.job.id.localeCompare(b.job.id));
-    for (const entry of pending) this.entries.set(entry.job.id, entry);
+    for (const entry of pending) {
+      this.entries.set(entry.job.id, {
+        ...entry,
+        recoveryDeadline: entry.job.status !== 'queued' && entry.job.comfyPromptIds.some(Boolean) ? deadline : undefined,
+      });
+    }
     if (pending.length) {
       this.changed();
       this.startDrain();
@@ -73,10 +103,11 @@ export class GenerationQueue {
     const jobs: Job[] = [];
     // Recheck on the same draft that receives the jobs, so concurrent enqueue calls cannot duplicate an angle.
     const project = await this.store.mutate(projectId, (draft) => {
+      const readiness = readinessFor(this.withLiveJobStatus(draft), comfy.model);
       const createdAt = new Date().toISOString();
       for (const angle of ANGLES.filter((value) => requested.has(value))) {
         const { spec } = compileSpec(draft, angle, comfy.model);
-        requireReady(draft, spec);
+        requireReady(readiness, spec);
         spec.seeds = buildSeeds(draft.output, request.candidates ?? draft.output.candidates);
         jobs.push({
           id: ulid(), projectId, spec, status: 'queued', createdAt, startedAt: null, finishedAt: null,
@@ -103,10 +134,12 @@ export class GenerationQueue {
         throw new StudioError(appError(entry.job.error));
       }
     } else {
-      await this.finish(entry, 'canceled');
-      this.entries.delete(jobId);
-      this.changed();
+      clearTimeout(entry.recoveryTimer);
+      entry.task = this.finish(entry, 'canceled');
+      await entry.task;
+      this.remove(entry);
     }
+    if (this.diskFailures.has(jobId) && entry.job.error) throw new StudioError(appError(entry.job.error));
   }
 
   async snapshot(): Promise<QueueSnapshot> {
@@ -115,22 +148,30 @@ export class GenerationQueue {
   }
 
   private currentSnapshot(): QueueSnapshot {
-    return {
-      items: Array.from(this.entries.values(), ({ job, projectName }) => ({
-        jobId: job.id, projectId: job.projectId, projectName, kind: job.spec.kind,
-        angle: job.spec.angle, status: job.status, progress: job.progress,
-      })),
-    };
+    const items: LiveQueueItem[] = Array.from(this.entries.values(), ({ job, projectName, waitingForComfy }) => ({
+      jobId: job.id, projectId: job.projectId, projectName, kind: job.spec.kind,
+      angle: job.spec.angle, status: job.status, progress: job.progress,
+      ...(waitingForComfy && { waitingForComfy }),
+      ...(!activeJob(job) && job.error && { error: job.error }),
+    }));
+    return { items };
+  }
+
+  private remove(entry: QueueEntry): void {
+    clearTimeout(entry.recoveryTimer);
+    if (entry.job.error) this.changed();
+    this.entries.delete(entry.job.id);
+    this.changed();
   }
 
   private changed(): void {
     this.publish('queue:changed', this.currentSnapshot());
   }
 
-  private async update(entry: QueueEntry, change: (job: Job, draft: Project) => void): Promise<void> {
+  private async update(entry: QueueEntry, change: (job: Job) => void, reason = 'generation:job'): Promise<void> {
     const { id, projectId } = entry.job;
-    const project = await this.store.mutate(projectId, (draft) => change(draft.jobs[id], draft), 'generation:job');
-    entry.job = { ...project.jobs[id], progress: entry.job.progress };
+    const project = await this.store.mutate(projectId, (draft) => change(draft.jobs[id]), reason);
+    entry.job = { ...project.jobs[id], progress: entry.job.progress, error: entry.job.error };
   }
 
   private progress(entry: QueueEntry, candidateIndex: number, phase: JobProgress['phase'], step = 0, steps = 0): void {
@@ -142,12 +183,33 @@ export class GenerationQueue {
   }
 
   private async finish(entry: QueueEntry, outcome?: 'canceled'): Promise<void> {
-    await this.update(entry, (job) => {
-      job.status = outcome ?? (job.resultIds.length ? 'done' : 'failed');
-      job.finishedAt = new Date().toISOString();
-      job.progress = null;
-    });
-    entry.job.progress = null;
+    const finishedAt = new Date().toISOString();
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await this.update(entry, (job) => {
+          job.status = outcome ?? (job.resultIds.length ? 'done' : 'failed');
+          job.finishedAt = finishedAt;
+          job.progress = null;
+          job.error = entry.job.error;
+        }, 'generation:finish');
+        entry.job.progress = null;
+        return;
+      } catch (error) {
+        const wait = FINISH_RETRY_MS[attempt];
+        if (wait !== undefined) {
+          await delay(wait);
+          continue;
+        }
+        const reason = makeError('PROJECT_IO', describeError(error), {
+          message: '无法保存生成作业的最终状态。',
+          recovery: '检查任务数据目录的写入权限和剩余空间，再重启工作台找回已生成的结果。',
+        });
+        console.warn('[generation] 作业 ' + entry.job.id + ' 写入失败：' + describeError(error));
+        entry.job = { ...entry.job, status: 'failed', error: reason, finishedAt, progress: null };
+        this.diskFailures.set(entry.job.id, entry.job);
+        return;
+      }
+    }
   }
 
   private startDrain(): void {
@@ -156,26 +218,47 @@ export class GenerationQueue {
       console.error('[generation] 队列调度失败：' + describeError(error));
     }).finally(() => {
       this.draining = undefined;
-      if ([...this.entries.values()].some((entry) => !entry.controller.signal.aborted || entry.task)) this.startDrain();
+      if (this.nextEntry()) this.startDrain();
     });
+  }
+
+  private nextEntry(): QueueEntry | undefined {
+    return [...this.entries.values()].find((entry) => !entry.waitingForComfy && !entry.task && !entry.controller.signal.aborted);
   }
 
   private async drain(): Promise<void> {
     for (;;) {
-      const entry = [...this.entries.values()].find((item) => !item.controller.signal.aborted);
+      const entry = this.nextEntry();
       if (!entry) return;
-      entry.task = this.run(entry).catch((error: unknown) => {
-        console.error('[generation] 无法保存作业 ' + entry.job.id + ' 的最终状态：' + describeError(error));
-      });
+      entry.task = this.run(entry);
       await entry.task;
-      this.entries.delete(entry.job.id);
-      this.changed();
+      entry.task = undefined;
+      if (!activeJob(entry.job)) this.remove(entry);
     }
+  }
+
+  private waitForComfy(entry: QueueEntry, deadline: number, revision: number): void {
+    // A successful check may have arrived while the earlier /history request was failing.
+    if (this.connectionRevision !== revision) return;
+    entry.waitingForComfy = true;
+    entry.job.progress = null;
+    if (!entry.recoveryTimer) {
+      entry.recoveryTimer = setTimeout(() => {
+        entry.waitingForComfy = false;
+        this.startDrain();
+      }, Math.max(0, deadline - Date.now())).unref();
+    }
+    this.changed();
   }
 
   private async run(entry: QueueEntry): Promise<void> {
     const signal = entry.controller.signal;
+    const revision = this.connectionRevision;
+    const recoveryDeadline = entry.recoveryDeadline;
     try {
+      if (recoveryDeadline !== undefined && Date.now() >= recoveryDeadline) {
+        throw new StudioError(makeError('COMFY_UNREACHABLE', '启动后已等待 ComfyUI 恢复 30 分钟'));
+      }
       const { comfy } = await this.settings();
       signal.throwIfAborted();
       const client = new ComfyClient(comfy.url);
@@ -185,7 +268,12 @@ export class GenerationQueue {
         await this.recover(entry, client);
       }
     } catch (error) {
-      if (!signal.aborted || error !== signal.reason) await this.recordFailure(entry, null, error);
+      if (!signal.aborted && recoveryDeadline !== undefined && appError(error).code === 'COMFY_UNREACHABLE' &&
+          Date.now() < recoveryDeadline) {
+        this.waitForComfy(entry, recoveryDeadline, revision);
+        return;
+      }
+      if (!signal.aborted || error !== signal.reason) this.recordFailure(entry, null, error);
     }
     await this.finish(entry, signal.aborted ? 'canceled' : undefined);
   }
@@ -225,7 +313,7 @@ export class GenerationQueue {
           await this.runCandidate(entry, client, progress, uploaded, candidateIndex, timeoutSec);
         } catch (error) {
           if (signal.aborted && error === signal.reason) throw error;
-          await this.recordFailure(entry, candidateIndex, error);
+          this.recordFailure(entry, candidateIndex, error);
           if (error instanceof PromptCleanupError) break;
         }
       }
@@ -245,12 +333,14 @@ export class GenerationQueue {
     const { id, projectId, spec } = entry.job;
     const prompt = buildWorkflow(projectId, id, spec, uploaded, candidateIndex);
     const controller = entry.controller;
+    const started = Date.now();
     const deadline = AbortSignal.timeout(Math.ceil(timeoutSec * 1000));
     const signal = AbortSignal.any([controller.signal, deadline]);
     let promptId: string = randomUUID();
     // Persist the client-assigned id before sending so a crash between submit and response can be recovered.
     await this.update(entry, (job) => { job.comfyPromptIds[candidateIndex] = promptId; });
-    signal.throwIfAborted();
+    controller.signal.throwIfAborted();
+    if (deadline.aborted) throw new StudioError(makeError('COMFY_TIMEOUT'));
     this.progress(entry, candidateIndex, 'queued');
     const watch = () => progress.watch(promptId, ({ type, data }) => {
       if (signal.aborted) return;
@@ -262,11 +352,9 @@ export class GenerationQueue {
       }
     });
     let observer = watch();
-    const started = Date.now();
     let terminal = false;
     try {
-      // Let the bounded POST settle before canceling. A response can arrive just after a cancellation.
-      const accepted = await client.submitPrompt(prompt, progress.clientId, promptId, AbortSignal.timeout(10_000));
+      const accepted = await client.submitPrompt(prompt, progress.clientId, promptId, signal);
       if (accepted !== promptId) {
         observer.stop();
         promptId = accepted;
@@ -281,7 +369,7 @@ export class GenerationQueue {
     } catch (error) {
       const rejected = error instanceof StudioError && error.appError.code === 'COMFY_PROMPT_REJECTED';
       const reason = controller.signal.aborted ? controller.signal.reason :
-        deadline.aborted ? new StudioError(makeError('COMFY_TIMEOUT')) : error;
+        error === deadline.reason && deadline.aborted ? new StudioError(makeError('COMFY_TIMEOUT')) : error;
       if (!terminal && !rejected) {
         try {
           await stopPrompt(client, promptId);
@@ -302,11 +390,13 @@ export class GenerationQueue {
   private async recover(entry: QueueEntry, client: ComfyClient): Promise<void> {
     const { id, projectId, comfyPromptIds, spec } = entry.job;
     const signal = entry.controller.signal;
+    // Results are unique by candidate. The store separately deduplicates asset bytes by content.
     const project = await this.store.get(projectId);
-    const saved = new Set(entry.job.resultIds.map((resultId) => project.results[resultId]?.candidateIndex));
+    const saved = new Set(project.jobs[id].resultIds.map((resultId) => project.results[resultId]?.candidateIndex));
+    const failed = entry.failedRecoveryCandidates ??= new Set();
     for (const candidateIndex of spec.seeds.keys()) {
       signal.throwIfAborted();
-      if (saved.has(candidateIndex)) continue;
+      if (saved.has(candidateIndex) || failed.has(candidateIndex)) continue;
       try {
         const promptId = comfyPromptIds[candidateIndex];
         const history = promptId ? await client.history(promptId, signal) : null;
@@ -317,20 +407,17 @@ export class GenerationQueue {
         await fetchResult(client, this.store, projectId, id, candidateIndex, history, recordedDuration(history), signal);
       } catch (error) {
         signal.throwIfAborted();
-        const failed = appError(error);
-        await this.recordFailure(entry, candidateIndex, failed.code === 'COMFY_UNREACHABLE'
-          ? new StudioError(makeError('COMFY_INTERRUPTED', describeError(error)))
-          : error);
+        if (appError(error).code === 'COMFY_UNREACHABLE') throw error;
+        failed.add(candidateIndex);
+        this.recordFailure(entry, candidateIndex, error);
       }
     }
   }
 
-  private async recordFailure(entry: QueueEntry, index: number | null, error: unknown): Promise<void> {
+  private recordFailure(entry: QueueEntry, index: number | null, error: unknown): void {
     const next = appError(error);
     const detail = (index === null ? '' : '候选 ' + (index + 1) + '：') + (next.detail ?? next.message);
-    await this.update(entry, (job) => {
-      job.error = { ...next, detail: [job.error?.detail, detail].filter(Boolean).join('\n') };
-    });
+    entry.job.error = { ...next, detail: [entry.job.error?.detail, detail].filter(Boolean).join('\n') };
   }
 }
 

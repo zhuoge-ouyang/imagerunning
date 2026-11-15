@@ -40,6 +40,25 @@ describe('T3 ComfyUI 连接检查', () => {
     });
   });
 
+  it('区分提交请求的自身超时与外层作业中断', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason), { once: true });
+    }));
+    try {
+      const deadline = new AbortController();
+      const first = new ComfyClient(mock.url, 30).submitPrompt({}, 'c', 'p', deadline.signal);
+      await expect(first).rejects.toMatchObject({
+        appError: { code: 'COMFY_UNREACHABLE', detail: expect.stringContaining('提交超时') },
+      });
+      const second = new ComfyClient(mock.url, 1000).submitPrompt({}, 'c', 'p', deadline.signal);
+      const reason = new Error('candidate deadline');
+      deadline.abort(reason);
+      await expect(second).rejects.toBe(reason);
+    } finally {
+      request.mockRestore();
+    }
+  });
+
   it('调用 /free 并接受真实接口的空成功响应', async () => {
     const fetchRequest = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 200 }));
     try {

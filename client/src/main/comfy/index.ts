@@ -1,6 +1,7 @@
 import { makeError, StudioError } from '@shared/errors';
 import type { ConnectionReport, GpuScan } from '@shared/types';
 import { broadcast } from '../ipc/events';
+import { resumeGenerationRecovery } from '../generation';
 import { getSettings } from '../settings';
 import { inspectConnection } from './connection';
 import { releaseOccupant, scanGpu } from './gpu';
@@ -12,6 +13,7 @@ export async function check(): Promise<ConnectionReport> {
   const { comfy } = await getSettings();
   const report = await inspectConnection(comfy.url, comfy.model, managesUrl(comfy.url));
   broadcast('comfy:status', report);
+  if (report.ok) resumeGenerationRecovery();
   return report;
 }
 
