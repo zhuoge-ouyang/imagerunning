@@ -1,0 +1,15 @@
+Edit <Picture 1> in place as a realistic e-commerce fitting photograph.
+Use the exact same subject from <Picture 1>, including the face, hair, body proportions, stance, hands, and camera angle. Keep the original shoes, foot positions, and full-body head-to-toe framing.
+Original clothing in <Picture 1>: white tank top and black shorts
+<Picture 1> is the base photograph to edit, showing the model from the front.
+<Picture 2> shows the upper garment (blue wrap top) from the front.
+<Picture 3> shows the skirt (black pleated skirt) from the front.
+
+Replace the original upper garment with the upper garment (blue wrap top) from <Picture 2>. Also replace the original lower garment with the skirt (black pleated skirt) from <Picture 3>. Keep the two garments distinct and show their natural overlap at the waist. Match the skirt pleats, silhouette, and hem length; retain any tiny waistband tabs, buttons, and closures in their exact positions where visible. Match the reference garment’s actual color, fit, fabric texture, opacity, and trim. Use the clothing references for garment construction only. Keep the subject, pose, and framing from <Picture 1>.
+
+Preserve the straight-on front pose. Keep the actual placement and scale of front closures, waist details, and visible trims.
+
+upper garment (blue wrap top): Royal blue velvet, crossover V neckline, short sleeves, overlapping front, side tie on image right.
+skirt (black pleated skirt): 黑色高腰百褶及踝半身裙，宽腰头，正面倒褶，保留腰头正中小扣襻及侧腰腰襟。
+
+Keep the original background and studio lighting from <Picture 1>. Preserve the original camera angle, centered full-body head-to-toe framing, and visible shoes.

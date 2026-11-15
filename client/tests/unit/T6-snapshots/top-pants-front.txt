@@ -1,0 +1,15 @@
+Edit <Picture 1> in place as a realistic e-commerce fitting photograph.
+Use the exact same subject from <Picture 1>, including the face, hair, body proportions, stance, hands, and camera angle. Keep the original shoes, foot positions, and full-body head-to-toe framing.
+Original clothing in <Picture 1>: white tank top and black shorts
+<Picture 1> is the base photograph to edit, showing the model from the front.
+<Picture 2> shows the upper garment (blue wrap top) from the front.
+<Picture 3> shows the pants or shorts (denim shorts) from the front.
+
+Replace the original upper garment with the upper garment (blue wrap top) from <Picture 2>. Also replace the original lower garment with the pants or shorts (denim shorts) from <Picture 3>. Keep the two garments distinct. Match each garment’s construction, including the pants waistband, seams, pockets, and hems. Preserve the natural overlap of the top and waistband. Match the reference garment’s actual color, fit, fabric texture, opacity, and trim. Use the clothing references for garment construction only. Keep the subject, pose, and framing from <Picture 1>.
+
+Preserve the straight-on front pose. Keep the actual placement and scale of front closures, waist details, and visible trims.
+
+upper garment (blue wrap top): Royal blue velvet, crossover V neckline, short sleeves, overlapping front, side tie on image right.
+pants or shorts (denim shorts): Medium blue denim shorts with five pockets, contrast stitching, and a lightly frayed hem.
+
+Keep the original background and studio lighting from <Picture 1>. Preserve the original camera angle, centered full-body head-to-toe framing, and visible shoes.

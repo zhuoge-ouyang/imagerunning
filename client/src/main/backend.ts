@@ -51,9 +51,7 @@ export function createRealBackend(): MainBackend {
       importClipboard: (projectId) => getStore().importClipboard(projectId),
       importBytes: (projectId, data, fileName) => getStore().importBytes(projectId, data, fileName),
     },
-    templates: {
-      list: () => prompt.listTemplates(),
-    },
+    templates: prompt.realTemplateHandlers(settingsService.getLoadedDataDir, settingsService.getSettings, getStore),
     generation: {
       readiness: (projectId) => generation.readiness(projectId),
       preview: (projectId, angle) => generation.preview(projectId, angle),

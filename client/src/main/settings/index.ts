@@ -217,6 +217,12 @@ export async function getSettings(): Promise<AppSettings> {
   return structuredClone(await ensureLoaded());
 }
 
+/** 同步编译发生在生成链路读取设置之后，只读取当前的数据目录。 */
+export function getLoadedDataDir(): string {
+  if (!cached) throw new Error('模板目录尚未初始化：请先读取设置');
+  return process.env['STUDIO_DATA_DIR'] || cached.dataDir;
+}
+
 /**
  * 合并保存设置。服务配置（optimizer.profiles）按整个数组替换；
  * 被删除的配置，其密钥同时从 secrets.json 删除；hasKey 一律按密钥文件重新计算，界面传什么都不算数。

@@ -34,6 +34,7 @@ import type {
   ReviewStatus,
   Sha256,
   SlotTarget,
+  TemplatePreview,
   TemplateSummary,
   Warning,
 } from './types';
@@ -195,6 +196,9 @@ export interface GarmentStudioApi {
   };
   templates: {
     list(): Promise<TemplateSummary[]>;
+    preview(projectId: Id, angle: Angle, templateId: string): Promise<TemplatePreview>;
+    saveAs(templateId: string, name: string): Promise<TemplateSummary>;
+    remove(templateId: string): Promise<void>;
   };
   generation: {
     readiness(projectId: Id): Promise<Readiness>;
@@ -276,6 +280,9 @@ export const IPC = {
   assetsImportClipboard: 'studio:assets.importClipboard',
   assetsImportBytes: 'studio:assets.importBytes',
   templatesList: 'studio:templates.list',
+  templatesPreview: 'studio:templates.preview',
+  templatesSaveAs: 'studio:templates.saveAs',
+  templatesRemove: 'studio:templates.remove',
   generationReadiness: 'studio:generation.readiness',
   generationPreview: 'studio:generation.preview',
   generationEnqueue: 'studio:generation.enqueue',

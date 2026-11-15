@@ -1,0 +1,42 @@
+T6 本机验证摘录
+日期 2026-11-15
+工作树 D:\yunying_project\aicg学习\imagerunning-wt\T6
+
+开工 git status / git log --oneline -1
+On branch task/T6-prompt
+nothing to commit, working tree clean
+8888d80 合并 T2b：任务存储返修与素材界面
+
+基线 9a6ce86
+npm run typecheck  exit 0
+npm test
+ Test Files  13 passed | 1 skipped (14)
+      Tests  162 passed | 1 skipped (163)
+npm run test:e2e
+  1 failed
+  10 passed (1.3m)
+  T2-store.spec.ts 的“切换任务”点击被启动显存检查弹窗遮挡。
+
+变基后 765e0ff → b321c0d
+npm run typecheck  exit 0
+npm test
+ Test Files  15 passed | 1 skipped (16)
+      Tests  214 passed | 1 skipped (215)
+
+UPDATE_EVIDENCE=1  npm test -- T6-prompt
+ Test Files  1 passed (1)
+      Tests  25 passed (25)
+  包含全部 18 个编译快照。
+
+npm run test:e2e
+Running 15 tests using 1 worker
+  15 passed (53.7s)
+  全量 e2e 使用临时开发配置关闭启动显存检测和 ComfyUI 自动启动。
+  T3 的 GPU 流程使用其隔离的模拟服务与命令。跳过的单测为真实 GPU 探针。
+
+UPDATE_EVIDENCE=1  npm exec --offline -- playwright test T6-prompt.spec.ts
+Running 2 tests using 1 worker
+  ok 1 tests\e2e\T6-prompt.spec.ts:17:1 › 提示词编辑、预览、模板应用、撤销重做和出片设置 (2.4s)
+  ok 2 tests\e2e\T6-prompt.spec.ts:143:1 › 真实模式保存自定义模板并重启后直接用于生成预览 (3.5s)
+
+  2 passed (6.3s)

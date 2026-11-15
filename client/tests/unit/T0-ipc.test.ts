@@ -11,7 +11,6 @@ import { makeError, StudioError } from '@shared/errors';
 import { IPC } from '@shared/ipc';
 import { CONTRACT_VERSION, type Angle, type OutfitType, type PromptCompileInput } from '@shared/types';
 import { parseChannel, resolveHandlers, toAppError } from '../../src/main/ipc/channels';
-import { compilePrompt } from '../../src/main/prompt/compile';
 import { defaultSettings, mergeSettings } from '../../src/main/settings/pure';
 import { createEmptyProject } from '../../src/main/store/factory';
 import { MemoryProjectStore } from '../../src/main/store/memory';
@@ -205,40 +204,6 @@ describe('createEmptyProject', () => {
       expect([project.assets, project.jobs, project.results, project.exports]).toEqual([{}, {}, {}, []]);
     });
   }
-});
-
-describe('compilePrompt（T0 桩）', () => {
-  it('按 服装描述 → 通用补充 → 角度补充 拼接，跳过空段', () => {
-    const project = createEmptyProject({ name: '测试', outfitType: 'top+skirt' }, 'P1', NOW);
-    project.garments[0]!.description = 'a blue oxford shirt';
-    project.garments[1]!.description = ' a black pleated skirt ';
-    project.prompt.common = 'keep the face unchanged';
-    project.prompt.perAngle.side = 'the model faces left';
-    const input = (angle: Angle): PromptCompileInput => ({
-      kind: 'fitting',
-      angle,
-      outfitType: project.outfitType,
-      model: { wearing: project.model.wearing, facing: 'unknown' },
-      garments: project.garments,
-      textOnly: [],
-      inputs: [],
-      prompt: project.prompt,
-    });
-    const side = compilePrompt(input('side'));
-    expect(side.prompt).toBe(
-      'a blue oxford shirt\na black pleated skirt\n\nkeep the face unchanged\n\nthe model faces left',
-    );
-    expect(side.parts).toEqual({
-      template: '',
-      garment: 'a blue oxford shirt\na black pleated skirt',
-      common: 'keep the face unchanged',
-      angle: 'the model faces left',
-      output: '',
-      fixes: '',
-    });
-    expect(side.warnings).toEqual([]);
-    expect(compilePrompt(input('front')).prompt).toBe('a blue oxford shirt\na black pleated skirt\n\nkeep the face unchanged');
-  });
 });
 
 describe('MemoryProjectStore', () => {

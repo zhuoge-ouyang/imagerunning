@@ -424,7 +424,7 @@ export interface Blocker {
   message: string;
 }
 
-export type WarningCode = 'LOW_RES_REF' | 'MANY_REFS' | 'INFERRED_INPUT' | 'STALE_RESULT' | 'MIRROR_ASYMMETRIC';
+export type WarningCode = 'LOW_RES_REF' | 'MANY_REFS' | 'INFERRED_INPUT' | 'STALE_RESULT' | 'MIRROR_ASYMMETRIC' | 'PROMPT_SOFT_LENGTH';
 
 export interface Warning {
   code: WarningCode;
@@ -522,6 +522,15 @@ export interface TemplateSummary {
   /** 换装模板适用的品类组合；出片模板为 null */
   outfitTypes: OutfitType[] | null;
   builtin: boolean;
+  /** 出片模板提供的默认设置；换装模板为 null */
+  defaultOutput: OutputSettings | null;
+}
+
+/** 使用当前任务素材与描述预览模板，不保存任务 */
+export interface TemplatePreview {
+  prompt: string;
+  inputs: JobInput[];
+  warnings: Warning[];
 }
 
 /** 提示词编译器（T6 实现）的输入，由生成构建器（T3）组装 */
