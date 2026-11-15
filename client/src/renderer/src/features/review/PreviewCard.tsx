@@ -1,7 +1,7 @@
-import { Check, Image as ImageIcon, Maximize2, RotateCcw } from 'lucide-react';
+import { Check, History, Image as ImageIcon, Maximize2, RotateCcw } from 'lucide-react';
 import { ANGLE_LABEL } from '@shared/constants';
 import { assetUrl } from '@shared/ipc';
-import type { Angle, AngleReadiness, AngleState, Id, JobInput, JobPhase, JobProgress, JobSpec, QueueItem, Result } from '@shared/types';
+import type { Angle, AngleReadiness, AngleState, Id, JobPhase, JobProgress, JobSpec, QueueItem, Result, StaleReason } from '@shared/types';
 import { Badge, Button, IconButton, ProgressBar } from '../../components/controls';
 import styles from './review.module.css';
 
@@ -15,14 +15,11 @@ function progressValue(progress: JobProgress | null) {
   return (progress.candidate - 1 + progress.step / progress.steps) / progress.candidates;
 }
 
-function changedRefs(saved: JobInput[], current: JobInput[]) {
-  // T0's seeded results have placeholder hashes. Their stored Picture assignments are authoritative.
-  return saved.length !== current.length || saved.some((item, index) => {
-    const next = current[index];
-    return item.key !== next.key || item.picture !== next.picture || item.assetId !== next.assetId ||
-      item.role !== next.role || item.mirrored !== next.mirrored;
-  });
-}
+const staleLabels: Record<StaleReason, [string, string]> = {
+  refs: ['参考已变更', '当前参考图、顺序、角色或镜像与生成时不同。'],
+  prompt: ['提示词已改', '当前最终提示词与生成时不同。'],
+  settings: ['设置已改', '当前出片尺寸、工作流或模型设置与生成时不同。'],
+};
 
 interface PreviewProps {
   projectId: Id;
@@ -33,53 +30,65 @@ interface PreviewProps {
   result?: Result;
   resultSpec?: JobSpec;
   candidates: Result[];
+  busy: boolean;
+  stale: StaleReason[];
+  frontReference?: { included: boolean; available: boolean; onChange: (include: boolean) => void };
   preview?: JobSpec;
   job?: QueueItem;
   onSelect: () => void;
   onCandidate: (id: Id) => void;
   onApprove: () => void;
   onRegenerate: () => void;
+  onRepair: () => void;
+  onHistory: () => void;
   onCancel: (id: Id) => void;
   onCompare: () => void;
 }
 
 export function PreviewCard({ projectId, angle, active, angleState, readiness, result, resultSpec, candidates, preview, job,
-  onSelect, onCandidate, onApprove, onRegenerate, onCancel, onCompare }: PreviewProps) {
+  busy, stale, frontReference, onSelect, onCandidate, onApprove, onRegenerate, onRepair, onHistory, onCancel, onCompare }: PreviewProps) {
   const label = ANGLE_LABEL[angle];
   const running = job && job.status !== 'queued';
   const status = job ? (running ? '生成中' : '排队') : angleState.enabled ? reviewLabel[angleState.review] : '已关闭';
   const tone = job ? 'blue' : angleState.review === 'approved' && angleState.enabled ? 'green' :
     angleState.review === 'needs_fix' && angleState.enabled ? 'amber' : 'neutral';
   const inputs = resultSpec?.inputs ?? preview?.inputs ?? [];
-  const hasChanges = readiness?.warnings.some(({ code }) => code === 'STALE_RESULT') ||
-    (resultSpec && preview && changedRefs(resultSpec.inputs, preview.inputs));
 
   return <article className={styles.card} data-active={active} aria-label={`${label}预览`} data-testid={`card-${angle}`}>
     <button type="button" className={styles.picture} aria-pressed={active} onClick={onSelect}
-      aria-label={`选中${label}`} onDoubleClick={onCompare}>
+      aria-label={`选中${label}`} onDoubleClick={onCompare} onKeyDown={(event) => {
+        if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+          event.preventDefault();
+          if (!event.repeat) onCompare();
+        }
+      }}>
       {result ? <img src={assetUrl(projectId, result.assetId, 'full')} alt={`${label}成片`} data-testid={`result-${angle}`} />
         : <span className={styles.missing}><ImageIcon size={53} strokeWidth={1.35} aria-hidden="true" />
           {angleState.enabled ? `待生成${label}试穿图` : `${label}已关闭`}</span>}
     </button>
     <div className={styles.info}>
       <div className={styles.heading}>
-        <span />
+        <IconButton label={`${label}版本历史`} disabled={!result} onClick={onHistory}><History size={15} /></IconButton>
         <h2>{label}</h2>
         <IconButton label={`对照${label}`} onClick={onCompare}><Maximize2 size={14} /></IconButton>
       </div>
       {candidates.length > 1 && <div className={styles.candidates} aria-label="候选结果">
         {candidates.map((item) => <button key={item.id} type="button" aria-label={`候选 ${item.candidateIndex + 1}`}
-          title={`候选 ${item.candidateIndex + 1}`} aria-pressed={item.id === result?.id} onClick={() => onCandidate(item.id)} />)}
+          title={`候选 ${item.candidateIndex + 1}`} disabled={busy} aria-pressed={item.id === result?.id} onClick={() => onCandidate(item.id)} />)}
       </div>}
       <div className={styles.actions}>
         <Badge tone={tone}>{status}</Badge>
-        {job && <Button variant="text" onClick={() => onCancel(job.jobId)}>取消</Button>}
+        {job && <Button variant="text" disabled={busy} onClick={() => onCancel(job.jobId)}>取消</Button>}
         {!job && result && angleState.enabled && <div className={styles.reviewActions}>
-          <Button variant="text" disabled={angleState.review === 'approved'} onClick={onApprove}><Check size={15} />通过</Button>
-          <Button variant="text" disabled={!readiness?.ready} title={readiness?.blockers.map(({ message }) => message).join('\n')}
+          <Button variant="text" disabled={busy || angleState.review === 'approved'} onClick={onApprove}><Check size={15} />通过</Button>
+          <Button variant="text" disabled={busy} onClick={onRepair}>{angleState.review === 'needs_fix' ? '编辑备注' : '需返修'}</Button>
+          <Button variant="text" disabled={busy || !readiness?.ready} title={readiness?.blockers.map(({ message }) => message).join('\n')}
             onClick={onRegenerate}><RotateCcw size={15} />重做此图</Button>
         </div>}
       </div>
+      {angleState.review === 'needs_fix' && angleState.reviewNote && (
+        <p className={styles.note} title={angleState.reviewNote}>{angleState.reviewNote}</p>
+      )}
       {running && <div className={styles.progressRow}>
         <ProgressBar value={progressValue(job.progress)} label={`${label}生成进度`} />
         {job.progress && <small>{phaseLabel[job.progress.phase]} {job.progress.phase === 'sample' && `${job.progress.step}/${job.progress.steps}`}
@@ -89,9 +98,19 @@ export function PreviewCard({ projectId, angle, active, angleState, readiness, r
         {inputs.length > 0 && <span title={inputs.map(({ picture, label }) => `P${picture} · ${label}`).join('\n')}>
           本图参考 {inputs.map(({ picture }) => `P${picture}`).join(' · ')}
         </span>}
-        {hasChanges && result && <Badge tone="amber">参考已变更</Badge>}
-        {(result ? result.inferred : preview?.inferred) && <Badge tone="amber">含推断</Badge>}
+        {stale.map((reason) => <span key={reason} title={staleLabels[reason][1]}>
+          <Badge tone="amber">{staleLabels[reason][0]}</Badge>
+        </span>)}
+        {(result ? result.inferred : preview?.inferred) && <span title="生成输入包含 AI 补图或文字描述，请核对推断出的细节。"><Badge tone="amber">含推断</Badge></span>}
       </div>
+      {frontReference && <div className={styles.consistency}>
+        <label title="每张约多 10–26 秒，可能带一点背景纹理；适合背面颜色或饰件和正面对不上时返修">
+          <input type="checkbox" role="switch" checked={frontReference.included} disabled={busy || !frontReference.available}
+            onChange={(event) => frontReference.onChange(event.currentTarget.checked)} />
+          加入已通过的正面成片
+        </label>
+        {frontReference.included && !frontReference.available && <small>正面未通过，暂不生效</small>}
+      </div>}
     </div>
   </article>;
 }

@@ -7,12 +7,16 @@ import type { Angle, AppSettings, DamagedProject, GpuScan, Id, OutfitType, Proje
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
 import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
 import { GpuDialog } from '../features/connection/GpuDialog';
-import { useGenerationStatus, waitingCount } from '../features/connection/generationStatus';
+import { waitingCount } from '../features/connection/generationStatus';
 import { SettingsDialog } from '../features/connection/SettingsDialog';
 import { PromptPanel, type PromptTab } from '../features/prompt/PromptPanel';
 import { usePromptEdits } from '../features/prompt/usePromptEdits';
 import { Comparison } from '../features/review/Comparison';
+import { ExportDialog } from '../features/review/ExportDialog';
 import { PreviewCard } from '../features/review/PreviewCard';
+import { RepairDialog, VersionHistory } from '../features/review/ReviewDialogs';
+import { includesFront, selectedResult, staleReasons, withFrontReference } from '../features/review/reviewState';
+import { useReviewNotifications } from '../features/review/useReviewNotifications';
 import { TopBar } from '../layout/TopBar';
 import styles from '../layout/workbench.module.css';
 import { activateProject, connectWorkbench, openProject, refreshDamagedProjects, reportFailure, showProject, useWorkbench } from '../state/workbench';
@@ -22,7 +26,8 @@ import { useProjectSpecs } from './useProjectSpecs';
 import dialogs from './dialogs.module.css';
 
 type Modal =
-  | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' }
+  | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' | 'export' }
+  | { type: 'repair' | 'history'; angle: Angle }
   | { type: 'confirm'; title: string; description: string; action: string; run: () => void }
   | { type: 'image'; src: string; label: string }
   | { type: 'optimizer'; suggestion: OptimizerSuggestion };
@@ -65,14 +70,14 @@ export function Workbench() {
   const approvedScene = opened !== null && opened.id === approvedSceneId;
   const project = useMemo(() => opened && approvedScene ? previewApproved(opened) : opened, [opened, approvedScene]);
   const activity = queue.items.filter((item) => item.projectId === opened?.id)
-    .map(({ jobId, status }) => `${jobId}:${status}`).join(',');
+    .map(({ jobId, status }) => `${jobId}:${status}`).join(',') + JSON.stringify(settings?.comfy.model);
   const specs = useProjectSpecs(opened, initialized, activity);
   const ready = specs?.readiness?.readyAngles ?? [];
   const blockers = ANGLES.flatMap((item) => specs?.readiness?.angles[item].blockers ?? []);
   const actualDemoJob = demoJob?.projectId === opened?.id && demoJob ? opened?.jobs[demoJob.id] : undefined;
 
   useEffect(connectWorkbench, []);
-  useGenerationStatus();
+  useReviewNotifications(setNotice);
   useEffect(() => { setCommonTab(false); }, [opened?.id, angle]);
 
   const dismissFailure = () => useWorkbench.setState({ failure: null });
@@ -95,7 +100,19 @@ export function Workbench() {
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
       if (modal || gpuScan || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
-          event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, summary, [contenteditable="true"], [role="separator"]')) return;
+          event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], [role="separator"]')) return;
+      const key = event.key.toLowerCase();
+      if (opened && !busy && (key === 'a' || key === 'r')) {
+        const state = opened.angles[angle];
+        const working = queue.items.some((item) => item.projectId === opened.id && item.angle === angle && item.kind === 'fitting' &&
+          (item.status === 'queued' || item.status === 'preparing' || item.status === 'running'));
+        if (!state.enabled || !selectedResult(opened, angle) || working) return;
+        event.preventDefault();
+        if (key === 'a' && state.review !== 'approved') edit({ type: 'setReview', angle, review: 'approved' });
+        if (key === 'r' && specs?.readiness?.angles[angle].ready) generate([angle]);
+        return;
+      }
+      if (event.target instanceof HTMLElement && event.target.closest('button, summary')) return;
       const index = ['1', '2', '3'].indexOf(event.key);
       if (index >= 0) {
         event.preventDefault();
@@ -106,11 +123,10 @@ export function Workbench() {
         event.preventDefault();
         setModal({ type: 'compare' });
       }
-      // A, R and Ctrl+Enter are reserved for T7 and T3.
     }
     window.addEventListener('keydown', shortcuts);
     return () => window.removeEventListener('keydown', shortcuts);
-  }, [modal, gpuScan, project, selectAngle]);
+  });
 
   function switchProject(id: Id) {
     setApprovedSceneId(undefined);
@@ -141,11 +157,17 @@ export function Workbench() {
     });
   }
 
-  function edit(command: EditCommand) {
+  function edit(command: EditCommand, onSuccess?: () => void) {
     if (opened) void run('更新任务失败', async () => {
       if (command.type === 'setOutfitType') await promptEditor.flush(opened.id);
       await window.api.edit.apply(opened.id, command);
+      onSuccess?.();
     });
+  }
+
+  function staleFor(item: Angle) {
+    const result = opened && selectedResult(opened, item);
+    return staleReasons(result || undefined, result && opened ? opened.jobs[result.jobId]?.spec : undefined, specs?.previews[item], demo);
   }
 
   function changeOutfit(outfit: OutfitType) {
@@ -175,10 +197,6 @@ export function Workbench() {
     } else submit(target);
   }
 
-  async function exportPng(target: Project) {
-    const angles = ANGLES.filter((item) => target.angles[item].enabled && target.angles[item].review === 'approved');
-    await window.api.exporter.run(target.id, { angles, dir: null, contactSheet: false, allowUnapproved: false });
-  }
 
   function optimize() {
     const garment = opened?.garments[0];
@@ -271,7 +289,9 @@ export function Workbench() {
       switch (scene) {
         case 'approved': setApprovedSceneId(target.id); break;
         case 'running': await simulateBack(target); break;
-        case 'error': await exportPng(target); break;
+        case 'error':
+          await window.api.exporter.run(target.id, { angles: [], dir: null, contactSheet: false, allowUnapproved: false });
+          break;
         case 'compare': open({ type: 'compare' }); break;
         case 'duplicate': open({ type: 'duplicate' }); break;
       }
@@ -307,7 +327,27 @@ export function Workbench() {
     overlay = <ConfirmDialog title={modal.title} action={modal.action} onConfirm={() => { close(); modal.run(); }}
       onClose={close}>{modal.description}</ConfirmDialog>;
   } else if (modal?.type === 'compare' && project) {
-    overlay = <Dialog title="全屏对照" close={close} wide><Comparison project={project} angle={angle} preview={specs?.previews[angle]} /></Dialog>;
+    overlay = <Dialog title="全屏对照" close={close} wide>
+      <Comparison project={project} angle={angle} busy={busy} failure={forModal} onAngle={changeAngle}
+        onCheck={(item, checked) => {
+          if (opened) edit({ type: 'setReview', angle, review: opened.angles[angle].review, checklist: { [item]: checked } });
+        }} />
+    </Dialog>;
+  } else if (modal?.type === 'repair' && opened) {
+    const item = modal.angle;
+    overlay = <RepairDialog project={opened} angle={item} busy={busy} failure={forModal} close={close}
+      onConfirm={(note) => edit({ type: 'setReview', angle: item, review: 'needs_fix', note }, close)} />;
+  } else if (modal?.type === 'history' && opened) {
+    const item = modal.angle;
+    overlay = <VersionHistory project={opened} angle={item} busy={busy} failure={forModal} close={close}
+      current={specs?.previews[item]} demo={demo} onChoose={(id) => {
+        setApprovedSceneId(undefined);
+        edit({ type: 'selectResult', angle: item, resultId: id }, close);
+      }} />;
+  } else if (modal?.type === 'export' && opened && settings) {
+    overlay = <ExportDialog project={opened} prefs={settings.export} stale={staleFor} close={close}
+      onExported={({ dir }) => useWorkbench.setState(({ settings }) => settings
+        ? { settings: { ...settings, export: { ...settings.export, lastDir: dir } } } : {})} />;
   } else if (modal?.type === 'image') {
     overlay = <Dialog title={modal.label} close={close}><ReferenceInspection src={modal.src} label={modal.label} /></Dialog>;
   } else if (modal?.type === 'optimizer') {
@@ -331,7 +371,7 @@ export function Workbench() {
         <div className={styles.previews}>
           {ANGLES.map((item) => {
             const state = project.angles[item];
-            const result = state.selectedResultId ? project.results[state.selectedResultId] : undefined;
+            const result = selectedResult(project, item);
             const savedJob = result ? project.jobs[result.jobId] : undefined;
             const resultJob = savedJob?.spec.angle === item ? savedJob : undefined;
             const candidates = (resultJob?.resultIds ?? []).flatMap((id) => project.results[id] ? [project.results[id]] : []);
@@ -339,9 +379,22 @@ export function Workbench() {
               (entry.status === 'queued' || entry.status === 'preparing' || entry.status === 'running'));
             return <PreviewCard key={item} angle={item} projectId={project.id} active={angle === item} angleState={state}
               readiness={specs?.readiness?.angles[item]} preview={specs?.previews[item]} result={result} resultSpec={resultJob?.spec}
-              job={job && { ...job, progress: progress[job.jobId] ?? job.progress }} candidates={candidates}
+              job={job && { ...job, progress: progress[job.jobId] ?? job.progress }} candidates={candidates} busy={busy} stale={staleFor(item)}
+              frontReference={item !== 'front' && opened ? {
+                included: includesFront(opened.angles[item].refOverrides),
+                available: opened.angles.front.review === 'approved' && !!selectedResult(opened, 'front'),
+                onChange: (include) => edit({
+                  type: 'setRefOverrides', angle: item, overrides: withFrontReference(opened.angles[item].refOverrides, include),
+                }),
+              } : undefined}
               onSelect={() => changeAngle(item)}
-              onCandidate={(id) => { setApprovedSceneId(undefined); edit({ type: 'selectResult', angle: item, resultId: id }); }}
+              onCandidate={(id) => {
+                changeAngle(item);
+                setApprovedSceneId(undefined);
+                edit({ type: 'selectResult', angle: item, resultId: id });
+              }}
+              onRepair={() => { changeAngle(item); open({ type: 'repair', angle: item }); }}
+              onHistory={() => { changeAngle(item); open({ type: 'history', angle: item }); }}
               onApprove={() => edit({ type: 'setReview', angle: item, review: 'approved' })} onRegenerate={() => generate([item])}
               onCancel={(id) => void run('取消作业失败', () => window.api.generation.cancel(id))}
               onCompare={() => { changeAngle(item); open({ type: 'compare' }); }} />;
@@ -364,7 +417,7 @@ export function Workbench() {
               {blockers.map((blocker, index) => <li key={index}>{blocker.message}</li>)}
             </ul></div>}
           </div>
-          <Button disabled={busy} onClick={() => void run('导出 PNG 失败', () => exportPng(opened ?? project))}><Download size={18} />导出 PNG</Button>
+          <Button disabled={busy || !settings} onClick={() => open({ type: 'export' })}><Download size={18} />导出 PNG</Button>
         </div>
       </section>
     </main> : <main className={`${styles.main} ${styles.emptyMain}`}>
