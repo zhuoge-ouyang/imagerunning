@@ -226,10 +226,19 @@ export function Workbench() {
   }
 
   function releaseGpu(ids: Id[], mode: 'free' | 'close') {
-    if (!demo && mode === 'close') return;
     void run('处理显存占用失败', async () => {
+      let scan: GpuScan | null = useWorkbench.getState().gpuScan;
       for (const id of ids) {
-        const scan: GpuScan = await window.api.gpu.release(id, mode, true);
+        if (mode === 'close') {
+          // A prior release refreshes the scan. Only close the targets from the original confirmation.
+          const expected = gpuScan?.occupants.find((occupant) => occupant.id === id);
+          const current = scan?.occupants.find((occupant) => occupant.id === id);
+          if (!expected || expected.pid === null || !current || expected.pid !== current.pid ||
+            expected.name !== current.name || expected.port !== current.port) {
+            throw new StudioError(makeError('GPU_RELEASE_FAILED', '占用进程已变化，请重新扫描并确认'));
+          }
+        }
+        scan = await window.api.gpu.release(id, mode, true);
         useWorkbench.setState({ gpuScan: scan });
       }
     });

@@ -31,7 +31,13 @@ async function setup() {
   await writeFile(join(appDir, 'test-main.cjs'), [
     "const cp = require('node:child_process');",
     "const original = require('node:util').promisify(cp.execFile);",
+    "globalThis.t3TaskkillCalls = [];",
     "cp.execFile[require('node:util').promisify.custom] = async (command, ...args) => {",
+    "  if (command === 'taskkill.exe') {",
+    "    globalThis.t3TaskkillCalls.push(args[0]);",
+    "    return { stdout: '', stderr: '' };",
+    "  }",
+    "  if (command === 'netstat.exe' && process.env.T3_NETSTAT_FAILS === '1') throw new Error('netstat unavailable');",
     "  if (command === 'nvidia-smi.exe') return { stdout: '4242, python.exe, 1500\\n', stderr: '' };",
     "  if (command === 'netstat.exe') return { stdout: 'TCP 127.0.0.1:' + process.env.T3_MOCK_WATCH_PORT + ' 0.0.0.0:0 LISTENING 4242\\n', stderr: '' };",
     "  return original(command, ...args);",
@@ -47,11 +53,11 @@ async function setup() {
       gpu: { checkOnStartup, watchPorts: [external.port] },
     }));
   };
-  const launch = () => electron.launch({
+  const launch = (netstatFails = false) => electron.launch({
     args: [appDir],
     env: {
       ...(process.env as Record<string, string>), STUDIO_DEMO: '0', STUDIO_DATA_DIR: dataDir,
-      T3_MOCK_WATCH_PORT: String(external.port),
+      T3_MOCK_WATCH_PORT: String(external.port), T3_NETSTAT_FAILS: netstatFails ? '1' : '0',
     },
   });
   return {
@@ -172,7 +178,7 @@ test('真实模式重开后出现显存确认，跳过不释放，确认后仅�
       await gpu.getByRole('checkbox').check();
       await gpu.getByRole('button', { name: '只释放显存' }).click();
       await expect(gpu.getByRole('button', { name: '确认释放所选显存' })).toBeVisible();
-      await expect(gpu.getByRole('button', { name: '关闭所选进程' })).toBeDisabled();
+      await expect(gpu.getByRole('button', { name: '关闭所选进程' })).toBeEnabled();
       await capture(page, testInfo, 'T3R-gpu-confirm.png');
       await gpu.getByRole('button', { name: '跳过' }).click();
       expect(await freeCount()).toBe(0);
@@ -186,6 +192,65 @@ test('真实模式重开后出现显存确认，跳过不释放，确认后仅�
       expect(await freeCount()).toBe(0);
       await gpu.getByRole('button', { name: '确认释放所选显存' }).click();
       await expect.poll(freeCount).toBe(1);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('真实模式关闭前二次确认，并把已选 PID 交给模拟 taskkill', async ({}, testInfo) => {
+  const fixture = await setup();
+  try {
+    await fixture.config(true);
+    const app = await fixture.launch();
+    try {
+      const page = await app.firstWindow();
+      const gpu = page.getByRole('dialog', { name: '检测到显存占用' });
+      const close = gpu.getByRole('button', { name: '关闭所选进程', exact: true });
+      const confirm = gpu.getByRole('button', { name: '确认关闭所选进程' });
+      const warning = gpu.getByText('关闭进程会中断该进程正在执行的作业。');
+      const checkbox = gpu.getByRole('checkbox');
+      const closeCalls = () => app.evaluate(() =>
+        (globalThis as unknown as { t3TaskkillCalls: string[][] }).t3TaskkillCalls);
+
+      await expect(close).toBeDisabled();
+      await checkbox.check();
+      await close.click();
+      await expect(confirm).toBeEnabled();
+      await expect(warning).toBeVisible();
+      expect(await closeCalls()).toEqual([]);
+      await checkbox.uncheck();
+      await expect(confirm).toHaveCount(0);
+      await checkbox.check();
+      await close.click();
+      await capture(page, testInfo, 'T3c-close-confirm.png');
+      await confirm.click();
+      await expect.poll(closeCalls).toEqual([['/PID', '4242', '/T', '/F']]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('真实模式识别不到 PID 时提示关闭原因并保留释放入口', async ({}, testInfo) => {
+  const fixture = await setup();
+  try {
+    await fixture.config(true);
+    const app = await fixture.launch(true);
+    try {
+      const page = await app.firstWindow();
+      const gpu = page.getByRole('dialog', { name: '检测到显存占用' });
+      await gpu.getByRole('checkbox', { name: /^ComfyUI/ }).check();
+      await expect(gpu.getByText(new RegExp('端口 ' + fixture.external.port + ' · PID 未知'))).toBeVisible();
+      await expect(gpu.getByRole('button', { name: '只释放显存' })).toBeEnabled();
+      const closeReason = gpu.getByTitle('无法确定所选占用者的 PID，不能关闭进程。');
+      await expect(closeReason.getByRole('button', { name: '关闭所选进程' })).toBeDisabled();
+      await closeReason.hover();
+      await capture(page, testInfo, 'T3c-unknown-pid.png');
     } finally {
       await app.close();
     }
