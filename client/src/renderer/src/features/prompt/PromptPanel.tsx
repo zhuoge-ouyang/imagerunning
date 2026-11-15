@@ -4,6 +4,7 @@ import { ANGLES, ANGLE_LABEL } from '@shared/constants';
 import type { Angle, Project } from '@shared/types';
 import { Button } from '../../components/controls';
 import { reportFailure } from '../../state/workbench';
+import { GarmentDescriptionGuide } from './GarmentDescriptionGuide';
 import { OutputSettingsDialog } from './OutputSettingsDialog';
 import { FinalPromptDialog } from './PromptPreview';
 import { TemplateDialog } from './TemplateDialog';
@@ -55,6 +56,8 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
 
   function editorField(field: PromptField, label: string, saved: string, garment = false) {
     const fieldId = id + '-field-' + field;
+    const value = editor.drafts[project.id]?.[field]?.value ?? saved;
+    const category = project.garments.find(({ id }) => id === field)?.category;
     return <div key={field} className={styles.editField}>
       <div className={styles.fieldHeading}>
         <label htmlFor={fieldId}>{label}</label>
@@ -63,10 +66,11 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
           <Button variant="text" disabled>润色</Button>
         </span>}
       </div>
-      <textarea id={fieldId} value={editor.drafts[project.id]?.[field]?.value ?? saved}
+      <textarea id={fieldId} value={value}
         onChange={(event) => editor.change(project.id, field, saved, event.currentTarget.value,
           (event.nativeEvent as InputEvent).isComposing)}
         onCompositionEnd={(event) => editor.change(project.id, field, saved, event.currentTarget.value)} />
+      {category && <GarmentDescriptionGuide id={fieldId + '-guide'} category={category} value={value} />}
     </div>;
   }
 

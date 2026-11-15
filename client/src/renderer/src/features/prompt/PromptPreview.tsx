@@ -53,7 +53,8 @@ export function FinalPromptDialog({ projectId, angle, close }: { projectId: Id; 
       setPreview({
         prompt: spec.prompt,
         inputs: spec.inputs,
-        warnings: readiness.angles[angle].warnings.filter(({ code }) => code === 'PROMPT_SOFT_LENGTH'),
+        warnings: readiness.angles[angle].warnings.filter(({ code }) =>
+          code === 'PROMPT_SOFT_LENGTH' || code === 'LOW_RES_REF' || code === 'ASPECT_MISMATCH'),
       });
     }, (error: unknown) => {
       if (alive) setError(promptError(error));

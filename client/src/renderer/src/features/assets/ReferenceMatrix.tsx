@@ -4,6 +4,7 @@ import { ANGLES, ANGLE_LABEL, GARMENT_CATEGORY_LABEL, LIMITS } from '@shared/con
 import { makeError, StudioError, type AppError } from '@shared/errors';
 import { assetUrl, type EditCommand, type ImportResult } from '@shared/ipc';
 import type { Asset, Facing, Garment, GarmentId, Project, RefKey, SlotTarget, ViewSlot } from '@shared/types';
+import { referenceResolutionWarning } from '../../../../main/store/readiness';
 import { Badge, Button, Dialog, Popup } from '../../components/controls';
 import { orderedSlots, placeAssets, referenceCommand, slotAddress, type SlotAddress } from './placement';
 import { SlotMenu, type SlotMenuAction } from './SlotMenu';
@@ -29,13 +30,12 @@ function slotLabel(slot: ViewSlot) {
   return '待补齐';
 }
 
-function Thumbnail({ src, label, asset, mirrored, testId }: {
-  src: string; label: string; asset?: Asset; mirrored?: boolean; testId?: string;
+function Thumbnail({ src, label, warning, mirrored, testId }: {
+  src: string; label: string; warning?: string; mirrored?: boolean; testId?: string;
 }) {
-  const lowRes = asset && Math.min(asset.width, asset.height) < LIMITS.lowResShortEdge;
   return <>
     <img src={src} alt={label} data-testid={testId} className={mirrored ? styles.mirroredImage : undefined} />
-    {lowRes && <span className={styles.warning} title={`低清参考（${asset.width}×${asset.height}）`}>
+    {warning && <span className={styles.warning} title={warning}>
       <AlertTriangle size={14} aria-label="低清参考" />
     </span>}
   </>;
@@ -53,11 +53,13 @@ function SlotCell({ project, label, address, selected, onSelect, onMenu, onDrop,
 }) {
   const { view, angle, key, target } = address;
   const assetId = view.assetId;
+  const asset = assetId ? project.assets[assetId] : undefined;
+  const warning = asset && referenceResolutionWarning(asset, label, target.type);
   const canUseText = selected && target.type === 'garment' && angle !== 'front';
   const textAction = view.source === 'text_only' ? '编辑文字描述' : '改用文字描述';
   return <div className={styles.cell}>
     <button type="button" className={`${styles.thumb} ${!assetId ? styles.empty : ''}`}
-      aria-label={`${label} · ${slotLabel(view)}`} aria-pressed={selected} title={view.textDescription || undefined}
+      aria-label={`${label} · ${slotLabel(view)}`} aria-description={warning} aria-pressed={selected} title={view.textDescription || undefined}
       data-slot={key} aria-haspopup="menu" onClick={onSelect}
       onDragOver={acceptFiles} onDrop={(event) => onDrop(event, address)}
       onContextMenu={(event) => {
@@ -71,7 +73,7 @@ function SlotCell({ project, label, address, selected, onSelect, onMenu, onDrop,
         const { left, bottom } = anchor.getBoundingClientRect();
         onMenu({ key, x: left, y: bottom, anchor });
       }}>
-      {assetId ? <Thumbnail src={assetUrl(project.id, assetId)} label={label} asset={project.assets[assetId]}
+      {assetId ? <Thumbnail src={assetUrl(project.id, assetId)} label={label} warning={warning}
         mirrored={view.mirrored} testId={target.type === 'model' && angle === 'front' ? 'demo-thumb' : undefined} /> :
         <span>{view.source === 'text_only' ? <FileText size={20} /> : '待补齐'}</span>}
     </button>
@@ -143,10 +145,14 @@ function ExtraRefs({ project, busy, title, kind, onAddRef, onInspect }: Pick<Mat
       {refs.length === 0 && <span>暂无{title}</span>}
     </div>
     {refs.length > 0 && <div className={styles.grid}>
-      {refs.map(({ id, assetId, label }) => <button type="button" className={`${styles.thumb} ${styles.extra}`} key={id} title={label}
-        onClick={() => onInspect(assetUrl(project.id, assetId, 'full'), label)}>
-        <Thumbnail src={assetUrl(project.id, assetId)} label={label} asset={project.assets[assetId]} />
-      </button>)}
+      {refs.map(({ id, assetId, label }) => {
+        const asset = project.assets[assetId];
+        const warning = asset && referenceResolutionWarning(asset, label || title, 'garment');
+        return <button type="button" className={`${styles.thumb} ${styles.extra}`} key={id} title={label} aria-description={warning}
+          onClick={() => onInspect(assetUrl(project.id, assetId, 'full'), label)}>
+          <Thumbnail src={assetUrl(project.id, assetId)} label={label} warning={warning} />
+        </button>;
+      })}
     </div>}
   </details>;
 }
@@ -185,6 +191,22 @@ function checkImportErrors(errors: AppError[]): void {
   }
 }
 
+function importResolutionNotice(assets: Asset[], commands: EditCommand[]): string | undefined {
+  // 文件导入时尚未分配槽位。用最终编辑命令判断每张图的实际用途。
+  const warnings = commands.flatMap((command) => {
+    if (command.type !== 'assignSlot' && command.type !== 'addAux' && command.type !== 'addDetail') return [];
+    const asset = assets.find(({ id }) => id === command.assetId);
+    if (!asset) return [];
+    const kind = command.type === 'assignSlot' ? command.target.type : 'garment';
+    const label = asset.origin.type === 'import' ? asset.origin.fileName : '剪贴板图片';
+    const warning = referenceResolutionWarning(asset, label, kind);
+    return warning ? [warning] : [];
+  });
+  const [first] = warnings;
+  if (warnings.length > 1) return first + '另有 ' + (warnings.length - 1) + ' 张分辨率偏低，请查看参考矩阵。';
+  return first;
+}
+
 export function ReferenceMatrix({ project, selected, onSelect, onInspect, onError, onNotice }: MatrixProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [text, setText] = useState<TextState | null>(null);
@@ -214,8 +236,10 @@ export function ReferenceMatrix({ project, selected, onSelect, onInspect, onErro
     const commands = placeAssets(project, result.assets, first, row);
     // 目标槽位互不相同。并发发送可由主进程合并为一个后沿批次。
     await Promise.all(commands.map(apply));
+    const warning = importResolutionNotice(result.assets, commands);
+    if (warning) onNotice(warning);
     checkImportErrors(result.errors);
-  }, [project, apply]);
+  }, [project, apply, onNotice]);
 
   useEffect(() => {
     function paste(event: KeyboardEvent) {
@@ -249,7 +273,10 @@ export function ReferenceMatrix({ project, selected, onSelect, onInspect, onErro
   function addReferences(garmentId: GarmentId, kind: 'aux' | 'detail') {
     void run('添加参考失败', async () => {
       const result = await window.api.assets.pickAndImport(project.id);
-      await Promise.all(result.assets.map((asset) => apply(referenceCommand(kind, garmentId, asset))));
+      const commands = result.assets.map((asset) => referenceCommand(kind, garmentId, asset));
+      await Promise.all(commands.map(apply));
+      const warning = importResolutionNotice(result.assets, commands);
+      if (warning) onNotice(warning);
       checkImportErrors(result.errors);
     });
   }
