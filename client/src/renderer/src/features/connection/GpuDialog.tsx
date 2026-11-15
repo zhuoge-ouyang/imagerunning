@@ -10,31 +10,35 @@ export function GpuDialog({ scan, busy, demo, failure, onRelease, close }: {
   onRelease: (ids: Id[], mode: 'free' | 'close') => void;
 }) {
   const [selected, setSelected] = useState<Id[]>([]);
-  const [confirmClose, setConfirmClose] = useState(false);
+  const [closeScan, setCloseScan] = useState<GpuScan | null>(null);
   const [confirmFree, setConfirmFree] = useState(false);
 
   const occupants = scan.occupants.filter(({ id }) => selected.includes(id));
   const canFree = occupants.length > 0 && occupants.every(({ canFree }) => canFree);
-  const canClose = occupants.length > 0 && occupants.every(({ pid }) => pid !== null);
+  const missingPid = occupants.some(({ pid }) => pid === null);
+  const canClose = occupants.length > 0 && !missingPid;
+  const confirmClose = closeScan === scan;
 
   function release(mode: 'free' | 'close') {
     onRelease(occupants.map(({ id }) => id), mode);
     setSelected([]);
     setConfirmFree(false);
-    setConfirmClose(false);
+    setCloseScan(null);
   }
 
   return <Dialog title={scan.occupants.length ? '检测到显存占用' : '显存检查'} close={close} footer={<>
     <Button disabled={busy} onClick={close}>{scan.occupants.length ? '跳过' : '关闭'}</Button>
     {scan.occupants.length > 0 && <>
-      <Button disabled={!canFree || busy} onClick={() => {
+      <Button variant={canFree && !confirmClose ? 'primary' : undefined} disabled={!canFree || busy} onClick={() => {
         if (demo || confirmFree) void release('free');
-        else { setConfirmClose(false); setConfirmFree(true); }
+        else { setCloseScan(null); setConfirmFree(true); }
       }}>{confirmFree ? '确认释放所选显存' : '只释放显存'}</Button>
-      <Button variant="primary" disabled={!demo || !canClose || busy} onClick={() => {
-        if (confirmClose) void release('close');
-        else { setConfirmFree(false); setConfirmClose(true); }
-      }}>{confirmClose ? '确认关闭所选进程' : '关闭所选进程'}</Button>
+      <span title={missingPid ? '无法确定所选占用者的 PID，不能关闭进程。' : undefined}>
+        <Button variant={!canFree || confirmClose ? 'primary' : undefined} disabled={!canClose || busy} onClick={() => {
+          if (confirmClose) void release('close');
+          else { setConfirmFree(false); setCloseScan(scan); }
+        }}>{confirmClose ? '确认关闭所选进程' : '关闭所选进程'}</Button>
+      </span>
     </>}
   </>}>
     <div className={styles.form}>
@@ -42,7 +46,7 @@ export function GpuDialog({ scan, busy, demo, failure, onRelease, close }: {
       {scan.occupants.length === 0 && <p>未发现其他显存占用。</p>}
       {scan.occupants.map((item) => <label key={item.id} className={styles.occupant}>
         <input type="checkbox" checked={selected.includes(item.id)} disabled={busy} onChange={(event) => {
-          setConfirmClose(false);
+          setCloseScan(null);
           setConfirmFree(false);
           setSelected(event.currentTarget.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id));
         }} />

@@ -51,19 +51,32 @@ export async function scanGpu(settings: AppSettings): Promise<GpuScan> {
       throw new Error('显存检查端口必须是 1–65535 的整数');
     }
 
-    const [compute, network, watched, localStats] = await Promise.all([
-      systemCommand('nvidia-smi.exe', ['--query-compute-apps=pid,process_name,used_memory', '--format=csv,noheader,nounits']),
-      systemCommand('netstat.exe', ['-ano', '-p', 'TCP']),
+    const [[compute, network], watched, localStats] = await Promise.all([
+      Promise.allSettled([
+        systemCommand('nvidia-smi.exe', ['--query-compute-apps=pid,process_name,used_memory', '--format=csv,noheader,nounits'])
+          .then(parseComputeProcesses),
+        systemCommand('netstat.exe', ['-ano', '-p', 'TCP']).then(parseListeningPorts),
+      ]),
       Promise.all(ports.map(async (port) => ({ port, stats: await probeStats('http://127.0.0.1:' + port) }))),
       probeStats(settings.comfy.url),
     ]);
-    const listeners = parseListeningPorts(network);
+    const watchedStats = watched.find(({ stats }) => stats)?.stats;
+    const failures: string[] = [];
+    if (compute.status === 'rejected') failures.push('nvidia-smi：' + describeError(compute.reason));
+    if (network.status === 'rejected') failures.push('netstat：' + describeError(network.reason));
+    if (failures.length === 2 && !watchedStats) {
+      throw new Error([...failures, '监测端口未检测到 ComfyUI'].join('\n'));
+    }
+    if (failures.length) console.warn('[GPU] 显存扫描部分失败：' + failures.join('；'));
+
+    const listeners = network.status === 'fulfilled' ? network.value : new Map<number, Set<number>>();
     const excluded = new Set([process.pid, managedPid()]);
     // The configured generation backend is in use by this workbench, including when launched externally.
     if (local && localStats) {
       for (const pid of listeners.get(configuredPort) ?? []) excluded.add(pid);
     }
-    const computing = new Map(parseComputeProcesses(compute).filter(({ pid }) => !excluded.has(pid)).map((item) => [item.pid, item]));
+    const processes = compute.status === 'fulfilled' ? compute.value : [];
+    const computing = new Map(processes.filter(({ pid }) => !excluded.has(pid)).map((item) => [item.pid, item]));
     const occupants: GpuOccupant[] = [];
     for (const { port, stats } of watched) {
       if (!stats || (local && localStats && port === configuredPort)) continue;
@@ -83,9 +96,13 @@ export async function scanGpu(settings: AppSettings): Promise<GpuScan> {
       if (pid !== null) computing.delete(pid);
     }
     for (const item of computing.values()) {
-      occupants.push({ ...item, id: 'pid:' + item.pid, kind: 'process', port: null, canFree: false });
+      // Without listeners, a compute process could belong to the configured ComfyUI.
+      occupants.push({
+        ...item, id: 'pid:' + item.pid, kind: 'process', port: null, canFree: false,
+        pid: network.status === 'fulfilled' ? item.pid : null,
+      });
     }
-    const stats = localStats ?? watched.find((item) => item.stats)?.stats;
+    const stats = localStats ?? watchedStats;
     return { at: new Date().toISOString(), device: stats ? deviceFromStats(stats) : null, occupants };
   } catch (error) {
     throw new StudioError(makeError('GPU_SCAN_FAILED', describeError(error)));
