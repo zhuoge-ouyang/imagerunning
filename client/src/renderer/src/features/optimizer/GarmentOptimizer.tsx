@@ -3,7 +3,7 @@ import { OPTIMIZER_ENABLED_KINDS } from '@shared/constants';
 import { makeError, StudioError, type AppError } from '@shared/errors';
 import type { OptimizerSuggestion } from '@shared/ipc';
 import type { AppSettings, GarmentCategory, GarmentId, Id } from '@shared/types';
-import { garmentImageReferences } from '../../../../main/optimizer/references';
+import { garmentImageReferences } from '@shared/rules';
 import { Button, ConfirmDialog, Dialog, ErrorNotice } from '../../components/controls';
 import { reportFailure, useWorkbench } from '../../state/workbench';
 import type { PromptEditor } from '../prompt/usePromptEdits';

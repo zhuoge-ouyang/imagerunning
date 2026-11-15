@@ -1,57 +1,8 @@
-import { ANGLES, ANGLE_LABEL, GARMENT_CATEGORY_LABEL, LIMITS } from '@shared/constants';
-import type { Angle, AngleReadiness, Asset, BlockerCode, GarmentId, Project, Readiness, ViewSlot } from '@shared/types';
+import { ANGLES, ANGLE_LABEL, GARMENT_CATEGORY_LABEL } from '@shared/constants';
+// 清晰度、比例提醒和槽位取图是界面也要用的纯规则，放在契约 @shared/rules（2026-11-15 总控从本文件挪出）。
+import { aspectMismatchWarning, referenceResolutionWarning, usableImage, viewImage } from '@shared/rules';
+import type { Angle, AngleReadiness, Asset, BlockerCode, GarmentId, Project, Readiness } from '@shared/types';
 import { perAngle } from './factory';
-
-/** 参考矩阵与导入入口共用这条纯规则。未分配图片只应用通用的短边阈值。 */
-export function referenceResolutionWarning(
-  { width, height }: Pick<Asset, 'width' | 'height'>, name: string, kind: 'model' | 'garment' | 'unassigned',
-): string | undefined {
-  const shortEdge = Math.min(width, height);
-  const subject = name + '（' + width + '×' + height + '）';
-  if (kind === 'garment') {
-    if (shortEdge >= LIMITS.lowResShortEdge && Math.max(width, height) >= LIMITS.garmentLowResLongEdge) return;
-    return subject + '分辨率偏低，会影响面料和花纹还原。建议服装照片长边 ≥' +
-      LIMITS.garmentRecommendedLongEdge + ' 像素，并补充领口、蕾丝等特写。';
-  }
-  if (shortEdge >= LIMITS.lowResShortEdge) return;
-  const message = subject + '短边低于 ' + LIMITS.lowResShortEdge + ' 像素。';
-  return kind === 'unassigned' ? message + '用作服装参考时建议长边 ≥' + LIMITS.garmentRecommendedLongEdge + ' 像素。' : message;
-}
-
-type ImageSize = Pick<Asset, 'width' | 'height'>;
-const commonRatios = [[3, 4], [2, 3], [9, 16], [3, 5], [4, 5], [1, 1], [4, 3], [3, 2], [16, 9]] as const;
-const ratioLabelTolerance = 0.02;
-
-/** 交叉相乘与宽高比的相对差等价，可避免恰好等于阈值时的除法舍入误差。 */
-function relativeAspectDifference(a: ImageSize, b: ImageSize): number {
-  return Math.abs(a.width * b.height - b.width * a.height) / (b.width * a.height);
-}
-
-function aspectLabel(size: ImageSize): string {
-  for (const [width, height] of commonRatios) {
-    const difference = relativeAspectDifference(size, { width, height });
-    if (difference <= ratioLabelTolerance) return (difference === 0 ? '' : '约 ') + width + ':' + height;
-  }
-  return '约 ' + Number((size.width / size.height).toPrecision(3)) + ':1';
-}
-
-export function aspectMismatchWarning(base: ImageSize, output: ImageSize): string | undefined {
-  if (!(output.width > 0 && output.height > 0) || relativeAspectDifference(base, output) <= LIMITS.aspectTolerance) return;
-  const modelSize = base.width + '×' + base.height + '（' + aspectLabel(base) + '）';
-  const outputSize = output.width + '×' + output.height + '（' + aspectLabel(output) + '）';
-  return '模特底图 ' + modelSize + ' 与出片尺寸 ' + outputSize + ' 比例不同。' +
-    '模型会补背景或裁边，人物可能被拉伸、压扁或裁掉脚。建议将底图裁成与出片相同比例，或改选「跟随模特底图」。';
-}
-
-function viewImage(project: Project, slot: ViewSlot): Asset | undefined {
-  if (!slot.assetId || (slot.source !== 'original' && slot.source !== 'ai_fill')) return undefined;
-  return project.assets[slot.assetId];
-}
-
-export function usableImage(project: Project, slot: ViewSlot): Asset | undefined {
-  if (slot.source === 'ai_fill' && !slot.fillApproved) return undefined;
-  return viewImage(project, slot);
-}
 
 function checkAngle(project: Project, angle: Angle): AngleReadiness {
   const label = ANGLE_LABEL[angle];

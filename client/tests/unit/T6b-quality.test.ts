@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_OUTPUT_SIZE, LIMITS, emptySlot } from '@shared/constants';
 import type { Asset, Project, ViewSlot } from '@shared/types';
 import { createEmptyProject } from '../../src/main/store/factory';
-import { aspectMismatchWarning, readiness, referenceResolutionWarning } from '../../src/main/store/readiness';
+import { aspectMismatchWarning, referenceResolutionWarning } from '@shared/rules';
+import { readiness } from '../../src/main/store/readiness';
 import { checkDescription } from '../../src/renderer/src/features/prompt/descriptionGuide';
 import { GENERIC, STRUCTURED } from './T6b-descriptionSamples';
 

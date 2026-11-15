@@ -5,7 +5,7 @@ import type { Id } from '@shared/types';
 import type { ProjectStore } from '../store';
 import type { OptimizerImage } from './adapters';
 
-import type { ImageReference } from './references';
+import type { ImageReference } from '@shared/rules';
 
 export async function prepareImages(
   store: ProjectStore,

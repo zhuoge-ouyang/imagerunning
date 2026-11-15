@@ -4,7 +4,7 @@ import { ANGLES, ANGLE_LABEL, GARMENT_CATEGORY_LABEL, LIMITS } from '@shared/con
 import { makeError, StudioError, type AppError } from '@shared/errors';
 import { assetUrl, type EditCommand, type ImportResult } from '@shared/ipc';
 import type { Asset, Facing, Garment, GarmentId, Project, RefKey, SlotTarget, ViewSlot } from '@shared/types';
-import { referenceResolutionWarning } from '../../../../main/store/readiness';
+import { referenceResolutionWarning } from '@shared/rules';
 import { Badge, Button, Dialog, Popup } from '../../components/controls';
 import { orderedSlots, placeAssets, referenceCommand, slotAddress, type SlotAddress } from './placement';
 import { SlotMenu, type SlotMenuAction } from './SlotMenu';

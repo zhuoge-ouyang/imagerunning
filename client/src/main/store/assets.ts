@@ -7,7 +7,7 @@ import type { ImportResult } from '@shared/ipc';
 import type { Asset, AssetOrigin, ImageMime, Project } from '@shared/types';
 import { toAppError } from '../ipc/channels';
 import { missing, projectIo, renameWithRetry } from './persistence';
-import { referenceResolutionWarning } from './readiness';
+import { referenceResolutionWarning } from '@shared/rules';
 import { ASSET_ID_PATTERN, describe, invalidCommand } from './validation';
 
 const MIME_EXT: Record<ImageMime, string> = {

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { DEFAULT_OUTPUT_SIZE, LIMITS, OUTPUT_SIZE_PRESETS } from '@shared/constants';
 import type { Project } from '@shared/types';
-import { aspectMismatchWarning, usableImage } from '../../../../main/store/readiness';
+import { aspectMismatchWarning, usableImage } from '@shared/rules';
 import { Button, Dialog, ErrorNotice } from '../../components/controls';
 import { promptError } from './PromptPreview';
 import styles from './prompt.module.css';

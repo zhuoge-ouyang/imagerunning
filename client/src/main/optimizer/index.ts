@@ -11,7 +11,7 @@ import { getAdapter, type AdapterContext, type OptimizerAdapter, type OptimizerI
 import { prepareImages } from './images';
 import { withOptimizerFetch } from './network';
 import { GARMENT_SCHEMA, garmentInstructions, parseSuggestion } from './prompts';
-import { garmentImageReferences } from './references';
+import { garmentImageReferences } from '@shared/rules';
 
 async function selectProfile(profileId: Id | undefined, needsModel: boolean) {
   const { optimizer } = await getSettings();

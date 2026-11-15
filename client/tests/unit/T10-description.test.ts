@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptySlot } from '@shared/constants';
 import type { Garment } from '@shared/types';
 import { garmentInstructions, parseSuggestion } from '../../src/main/optimizer/prompts';
-import { garmentImageReferences } from '../../src/main/optimizer/references';
+import { garmentImageReferences } from '@shared/rules';
 
 describe('T10c 分节描述和上传确认', () => {
   it.each([
