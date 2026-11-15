@@ -560,7 +560,7 @@ export interface CompiledPrompt {
 
 /**
  * 云端提示词优化的接口类型（决策 D13）
- * openai             OpenAI 官方 API（ChatGPT 同一家），走 Responses API。首版只启用这一种
+ * openai             OpenAI Responses API 协议：OpenAI 官方（ChatGPT），以及兼容该协议的 DeepSeek 官方 API（D20）
  * openai_compatible  兼容 OpenAI Chat Completions 的其他服务商（通义、豆包、Gemini 兼容接口、OpenRouter 等），之后按需启用
  * anthropic          Anthropic Messages API（Claude），之后按需启用
  */
@@ -637,6 +637,11 @@ export interface AppSettings {
   };
   ui: {
     lastProjectId: Id | null;
+    /**
+     * 首次启动向导是否已完成（T8）。缺省 false。安装版在 false 时自动弹出向导；
+     * 未打包运行（开发、e2e、演示）不自动弹出，免得挡住已有测试；强制显示的办法由 T8 定。
+     */
+    setupDone: boolean;
   };
 }
 
@@ -644,6 +649,8 @@ export interface AppInfo {
   version: string;
   contractVersion: number;
   dataDir: string;
+  /** 日志目录：<数据目录>/logs（T8 写 app-YYYYMMDD.log，不得包含 API Key） */
+  logDir: string;
   isPackaged: boolean;
   /** 演示模式：界面使用内置样例数据，不读写真实任务（供 T1 开发） */
   demo: boolean;

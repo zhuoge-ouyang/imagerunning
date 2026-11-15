@@ -21,11 +21,13 @@ const APP_TITLE = '服装换装工作台';
 
 /*
  * 未打包运行（npm run dev / 本地测试）时，把 userData 固定到 client/.dev-userdata，不写系统 AppData。
+ * STUDIO_USER_DATA_DIR 可另指目录：用户日常用构建产物（启动工作台.cmd）时用 client/.user-userdata，
+ * 与测试用的 .dev-userdata 分开，互不改设置、互不抢单实例锁。
  * 必须在 app ready 与单实例锁之前设置：单实例锁基于 userData 目录。
  * 构建产物位于 client/out/main/index.js，所以 client 目录是 __dirname 的上两级（见 paths.ts）。
  */
 if (!app.isPackaged) {
-  app.setPath('userData', devUserDataDir());
+  app.setPath('userData', process.env['STUDIO_USER_DATA_DIR'] || devUserDataDir());
 }
 
 function describeError(error: unknown): string {

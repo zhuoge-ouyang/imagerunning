@@ -21,7 +21,7 @@ describe('T10c 分节描述和上传确认', () => {
     if (category === 'dress') {
       expect(sections[0]).toContain('领口与开口：领型和领高');
     } else {
-      expect(sections[0]).toContain('腰头与闭合件：腰头高低和宽度');
+      expect(sections[0]).toContain('腰头与闭合件：腰头位置（高腰、自然腰、低腰）和宽度');
       expect(instructions).toContain('原文没提到的细节和分节直接省略');
     }
   });

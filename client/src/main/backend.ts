@@ -1,7 +1,9 @@
 /**
  * 主进程后端：把 GarmentStudioApi 的各命名空间转发到对应门面（不含 on；事件广播见 ipc/events.ts）
  */
+import { join } from 'node:path';
 import { app } from 'electron';
+import { makeError, StudioError } from '@shared/errors';
 import type { GarmentStudioApi } from '@shared/ipc';
 import { CONTRACT_VERSION } from '@shared/types';
 import * as comfy from './comfy';
@@ -18,13 +20,19 @@ export type MainBackend = Omit<GarmentStudioApi, 'on'>;
 export function createRealBackend(): MainBackend {
   return {
     app: {
-      info: async () => ({
-        version: app.getVersion(),
-        contractVersion: CONTRACT_VERSION,
-        dataDir: (await settingsService.getSettings()).dataDir,
-        isPackaged: app.isPackaged,
-        demo: isDemo(),
-      }),
+      info: async () => {
+        const { dataDir } = await settingsService.getSettings();
+        return {
+          version: app.getVersion(),
+          contractVersion: CONTRACT_VERSION,
+          dataDir,
+          logDir: join(dataDir, 'logs'),
+          isPackaged: app.isPackaged,
+          demo: isDemo(),
+        };
+      },
+      // T8 实现（日志归 T8）
+      openLogDir: () => Promise.reject(new StudioError(makeError('NOT_IMPLEMENTED', 'app.openLogDir 由 T8 实现'))),
     },
     settings: {
       get: () => settingsService.getSettings(),

@@ -129,7 +129,7 @@ export function OptimizerSettings({ settings, demo }: { settings: AppSettings['o
         <IconButton label={'删除配置 ' + profile.name} onClick={() => removeProfile(profile.id)}><Trash2 size={15} /></IconButton>
       </div>)}
       <Popup label="添加配置" trigger={<><Plus size={15} />添加配置</>}>
-        {(close) => OPTIMIZER_PRESETS.map((preset) => <Button key={preset.kind}
+        {(close) => OPTIMIZER_PRESETS.map((preset) => <Button key={preset.name}
           onClick={() => { close(); addProfile(preset); }}>{preset.name}</Button>)}
       </Popup>
     </fieldset>

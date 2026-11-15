@@ -58,6 +58,7 @@ export function defaultSettings(ctx: SettingsContext): AppSettings {
     },
     ui: {
       lastProjectId: null,
+      setupDone: false,
     },
   };
 }

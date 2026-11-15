@@ -9,6 +9,9 @@
  * - 通用补充故意留空，观察默认设置下模型是否会自己加项链（服装正面图里人台戴着珍珠项链）或给光脚的模特加鞋。
  * - STUDIO_P04_VARIANT=split：把只在背面可见的「Closures」一行移出服装描述（实际使用时应写进「背面补充」），
  *   其余完全相同。用来验证「描述里写了后中拉链，正面就画出拉链」。产物文件名带 -split。
+ * - STUDIO_P04_VARIANT=fit：在 split 基础上，把长度（按身体部位）、腰线、裙摆蓬度和颜色冷暖写成可量化的说法。
+ * - STUDIO_P04_VARIANT=fit-rule：在 fit 基础上，通用补充加一条「参考是人台照，长度和蓬度按描述还原」的规则。
+ *   这两组来自用户反馈：成片裙长到膝、蓬度不足、颜色偏暖（P0-5）。
  */
 import { copyFile, cp, mkdir, mkdtemp, open, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,8 +31,9 @@ const MODEL_FRONT = join(SAMPLES, 'model-3x4', '模特1正面.png');
 const DRESS_FRONT = join(SAMPLES, 'dress-hd', '全身', '正面.jpg');
 const COMFY_URL = process.env.STUDIO_REAL_COMFY_URL ?? 'http://127.0.0.1:8189';
 
-const VARIANT = process.env.STUDIO_P04_VARIANT === 'split' ? 'split' : 'base';
-const SUFFIX = VARIANT === 'split' ? '-split' : '';
+const VARIANTS = ['base', 'split', 'fit', 'fit-rule'] as const;
+const VARIANT = VARIANTS.find((name) => name === process.env.STUDIO_P04_VARIANT) ?? 'base';
+const SUFFIX = VARIANT === 'base' ? '' : '-' + VARIANT;
 
 /** 按 D17 分节写法写的描述：第一行概括，之后每节一行；看不准的地方写成「likely」，不当成事实 */
 const DESCRIPTION_LINES = [
@@ -42,9 +46,21 @@ const DESCRIPTION_LINES = [
   "Trims: seven small pink ribbon bows with a rhinestone center: one at each corner of the square neckline, one at center front just below the bust seam, one on each hip, one at center front on the lower skirt, and one near the hem on the wearer's left.",
   'Fabric: smooth, opaque matte pink twill with a soft sheen; no lace.',
 ];
-const DESCRIPTION = DESCRIPTION_LINES
+/** 长度按身体部位写、蓬度给出比例、颜色写明冷暖（用户反馈：「膝盖以上」被画成到膝，蓬度不足，颜色偏暖） */
+const FIT_LINES = [
+  'Dusty lilac-pink very short mini dress with a deeply cinched natural waist and a very full, stiff dome-shaped skirt that ends at upper-to-mid thigh, far above the knee.',
+  'Neckline & openings: wide square neckline with crisp straight edges.',
+  DESCRIPTION_LINES[3]!,
+  'Bodice: short fitted bodice that ends at the natural waist (not a dropped waist), with a curved, slightly V-shaped seam under the bust and curved princess seams; a narrow flat center-front panel runs from the bust seam down to the hem.',
+  'Skirt: very short; the hem sits at upper-to-mid thigh, about one hand-width below the crotch, with most of the thigh and the whole knee bare. The side panels are densely gathered at the high hip and puff out into a dome held up by a petticoat, about three times as wide at the hem as at the waist; the center-front panel stays flat.',
+  DESCRIPTION_LINES[6]!,
+  'Fabric: smooth, opaque matte twill in a cool dusty lilac-pink (mauve) with a slight purple undertone, not a warm pink or peach; soft sheen; no lace.',
+];
+const RULE = 'The dress reference is photographed on a mannequin. Reproduce the garment length relative to the wearer\'s legs and the skirt fullness exactly as described; do not lengthen the skirt, lower the waist, or reduce the fullness to fit the body.';
+const DESCRIPTION = (VARIANT === 'fit' || VARIANT === 'fit-rule' ? FIT_LINES : DESCRIPTION_LINES)
   .filter((line) => VARIANT === 'base' || !line.startsWith('Closures:'))
   .join('\n');
+const COMMON = VARIANT === 'fit-rule' ? RULE : '';
 
 test.skip(process.env.STUDIO_REAL_COMFY !== '1' || process.env.STUDIO_P04_CHECK !== '1',
   '需要真实 ComfyUI：设置 STUDIO_REAL_COMFY=1 和 STUDIO_P04_CHECK=1 才运行');
@@ -93,6 +109,7 @@ test(`P0-4 新素材正面真机检查（默认 1344×1792，${VARIANT}）`, asy
       const dress = dressImport.assets[0]!.id;
       await api.edit.apply(id, { type: 'setModelInfo', wearing: 'white ribbed tank top and black shorts' });
       await api.edit.apply(id, { type: 'setGarmentInfo', garmentId: 'g1', name: 'dusty-pink mini dress', description: args.description });
+      if (args.common) await api.edit.apply(id, { type: 'setPrompt', common: args.common });
       await api.edit.apply(id, { type: 'assignSlot', target: { type: 'model' }, angle: 'front', assetId: model });
       await api.edit.apply(id, { type: 'assignSlot', target: { type: 'garment', garmentId: 'g1' }, angle: 'front', assetId: dress });
       for (const angle of ['side', 'back'] as const) await api.edit.apply(id, { type: 'setAngleEnabled', angle, enabled: false });
@@ -102,7 +119,7 @@ test(`P0-4 新素材正面真机检查（默认 1344×1792，${VARIANT}）`, asy
         id, readiness, output: opened.output,
         importWarnings: [...modelImport.warnings, ...dressImport.warnings].map(({ message }) => message),
       };
-    }, { modelFront, dressFront, description: DESCRIPTION }) as {
+    }, { modelFront, dressFront, description: DESCRIPTION, common: COMMON }) as {
       id: string; readiness: Readiness; output: Project['output']; importWarnings: string[];
     };
 
@@ -179,7 +196,8 @@ test(`P0-4 新素材正面真机检查（默认 1344×1792，${VARIANT}）`, asy
     const modelMeta = await sharp(MODEL_FRONT).metadata();
     const dressMeta = await sharp(DRESS_FRONT).metadata();
     await writeFile(join(EVIDENCE_DIR, `check${SUFFIX}.md`), [
-      `# P0-4 新素材正面真机检查（${VARIANT === 'split' ? '描述里去掉背面才可见的闭合件' : '完整描述'}）`,
+      `# P0-4 新素材正面真机检查（${{ base: '完整描述', split: '描述里去掉背面才可见的闭合件', fit: '长度、蓬度、颜色写成可量化的说法', 'fit-rule': 'fit 加人台规则' }[VARIANT]}）`,
+      `通用补充：${COMMON || '（空）'}`,
       '',
       `运行时间 ${new Date().toISOString()}；ComfyUI ${COMFY_URL}。`,
       `素材：模特正面 ${modelMeta.width}×${modelMeta.height}（data/samples/model-3x4/模特1正面.png），连衣裙正面 ${dressMeta.width}×${dressMeta.height}（data/samples/dress-hd/全身/正面.jpg）。只送这两张参考，通用补充留空。`,

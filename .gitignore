@@ -6,6 +6,7 @@
 !/data/.gitkeep
 /client/data-dev/
 /client/.dev-userdata/
+/client/.user-userdata/
 
 # ---- GPU 锁（见 docs/04-协作规范.md）----
 /.gpu.lock

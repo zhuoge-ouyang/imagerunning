@@ -155,6 +155,8 @@ export interface OptimizerTestResult {
 export interface GarmentStudioApi {
   app: {
     info(): Promise<AppInfo>;
+    /** 在资源管理器里打开日志目录（AppInfo.logDir），不存在时先创建。T8 实现，此前报 NOT_IMPLEMENTED */
+    openLogDir(): Promise<void>;
   };
   settings: {
     get(): Promise<AppSettings>;
@@ -262,6 +264,7 @@ export interface StudioEvents {
 /** invoke 通道：studio:<命名空间>.<方法>，与 GarmentStudioApi 一一对应 */
 export const IPC = {
   appInfo: 'studio:app.info',
+  appOpenLogDir: 'studio:app.openLogDir',
   settingsGet: 'studio:settings.get',
   settingsUpdate: 'studio:settings.update',
   settingsSetOptimizerKey: 'studio:settings.setOptimizerKey',

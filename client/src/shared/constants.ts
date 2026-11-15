@@ -85,20 +85,22 @@ type DescriptionSectionKey =
 
 const DESCRIPTION_SECTION: Record<DescriptionSectionKey, DescriptionSection> = {
   neckline: { id: 'neckline', zh: '领口与开口', en: 'Neckline & openings', hint: '领型和领高；开口、镂空、钥匙孔的形状、位置和大小' },
-  closures: { id: 'closures', zh: '闭合件', en: 'Closures', hint: '拉链、纽扣、挂钩、系带的类型和位置（前中、后中、侧边）' },
-  sleeves: { id: 'sleeves', zh: '袖', en: 'Sleeves', hint: '袖型、袖长、袖口和肩部（泡泡肩、落肩、无袖、吊带）' },
-  body: { id: 'body', zh: '衣身', en: 'Body', hint: '衣长、廓形、分割线、下摆形状' },
-  bodice: { id: 'bodice', zh: '衣身', en: 'Bodice', hint: '上身廓形、胸型、腰线、骨线或分割线' },
-  skirt: { id: 'skirt', zh: '裙身', en: 'Skirt', hint: '裙长、廓形、层次、褶皱、下摆形状' },
-  waist: { id: 'waist', zh: '腰头与闭合件', en: 'Waistband & closures', hint: '腰头高低和宽度；拉链、纽扣、系带的类型和位置' },
-  legs: { id: 'legs', zh: '裤身', en: 'Legs', hint: '裤型（直筒、阔腿、紧身等）、裤长、裤脚和口袋' },
+  closures: { id: 'closures', zh: '闭合件', en: 'Closures', hint: '只写正面看得到的拉链、纽扣、挂钩、系带（类型和位置）；只在背面或侧面看得到的（如后中拉链）写进对应角度补充' },
+  sleeves: { id: 'sleeves', zh: '袖', en: 'Sleeves', hint: '袖型；袖长写到手臂部位（盖住肩头、上臂中部、手肘、前臂中部、手腕）；袖口和肩部（泡泡肩、落肩、无袖、吊带）' },
+  body: { id: 'body', zh: '衣身', en: 'Body', hint: '衣长写到身体部位（腰线、胯骨、臀下、大腿中部）；廓形（修身、直身、宽松，下摆比胸围宽多少）；分割线、下摆形状' },
+  bodice: { id: 'bodice', zh: '衣身', en: 'Bodice', hint: '腰线位置（自然腰、高腰、低腰）和上身长短；胸型、合体程度、骨线或分割线' },
+  skirt: { id: 'skirt', zh: '裙身', en: 'Skirt', hint: '裙长写到身体部位（大腿上部或中部、膝上几指、膝下、小腿中部、脚踝），不要只写「膝盖以上」；廓形和蓬度（下摆宽约为腰宽几倍，有没有衬裙撑起）；层次、褶皱、下摆形状' },
+  waist: { id: 'waist', zh: '腰头与闭合件', en: 'Waistband & closures', hint: '腰头位置（高腰、自然腰、低腰）和宽度；正面看得到的拉链、纽扣、系带的类型和位置' },
+  legs: { id: 'legs', zh: '裤身', en: 'Legs', hint: '裤型（直筒、阔腿、紧身等）；裤长写到身体部位（大腿中部、膝上、小腿中部、脚踝、拖地）；裤脚宽窄和口袋' },
   trims: { id: 'trims', zh: '饰件', en: 'Trims', hint: '蝴蝶结、吊坠、刺绣、印花、珠片等饰件及其位置' },
-  fabric: { id: 'fabric', zh: '面料', en: 'Fabric', hint: '各部位的面料、透明度、光泽和花纹（如蕾丝花型）' },
+  fabric: { id: 'fabric', zh: '面料', en: 'Fabric', hint: '各部位的面料、透明度、光泽和花纹（如蕾丝花型）；颜色写冷暖、深浅和饱和度（如「冷调、低饱和的灰紫粉」），不要只写「粉色」' },
 };
 
 /**
  * 服装描述的分节（决策 D17，依据 P0-3：描述写清开口、闭合件、饰件的位置后，领口结构才画对）。
- * - 写法：第一行概括品类、主色、长度和廓形；之后按顺序每节一行，英文以 `<en>: ` 开头、中文以 `<zh>：` 开头；不适用的节省略。
+ * - 量化要求（决策 D24 ①，依据 P0-5）：长度写到身体部位，写明腰线位置和蓬度比例，颜色写冷暖、深浅和饱和度；
+ *   只在背面或侧面可见的细节不写进描述，写进对应角度补充（D19 ⑤、D22 ③）。
+ * - 写法：第一行概括品类、主色、长度（写到身体部位）和廓形；之后按顺序每节一行，英文以 `<en>: ` 开头、中文以 `<zh>：` 开头；不适用的节省略。
  * - 「AI 写描述」「润色」按它输出；描述框按它给填写提示，并提醒还没写到的节（只提醒，不阻止生成）。
  */
 export const GARMENT_DESCRIPTION_SECTIONS: Record<GarmentCategory, readonly DescriptionSection[]> = {
@@ -215,11 +217,14 @@ export const OUTPUT_SIZE_PRESETS: readonly { id: string; label: string; width: n
 ];
 
 /**
- * 内置的云端服务预设（决策 D13）。首版只有 ChatGPT（OpenAI 官方）；
+ * 内置的云端服务预设（决策 D13、D20）。
  * 以后增加服务商：在这里加预设，并把对应的接口类型加进 OPTIMIZER_ENABLED_KINDS。
+ * DeepSeek 官方 API 兼容 OpenAI Responses 接口（地址不带 /v1，text.format 结构化输出完整支持），
+ * 所以和 ChatGPT 共用 openai 接口类型；看图写描述要选支持图片输入的 deepseek-flash，deepseek-v4-pro 只支持文字。
  */
 export const OPTIMIZER_PRESETS: readonly OptimizerPreset[] = [
   { kind: 'openai', name: 'ChatGPT（OpenAI 官方）', baseUrl: 'https://api.openai.com/v1' },
+  { kind: 'openai', name: 'DeepSeek（官方）', baseUrl: 'https://api.deepseek.com' },
 ];
 
 /** 已接入的接口类型；其余类型的配置可以保存，但调用时返回 OPTIMIZER_KIND_UNSUPPORTED */
