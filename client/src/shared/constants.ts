@@ -193,6 +193,11 @@ export const LIMITS = {
    */
   garmentLowResLongEdge: 1000,
   garmentRecommendedLongEdge: 1500,
+  /**
+   * 模特底图与出片尺寸的宽高比容差（决策 D18）：两者宽高比的相对差超过它时提醒 ASPECT_MISMATCH，
+   * 因为模型要自己补背景或裁边，人物可能被拉伸、压扁或裁掉脚。出片尺寸为「跟随模特底图」时不检查。
+   */
+  aspectTolerance: 0.03,
 } as const;
 
 /**

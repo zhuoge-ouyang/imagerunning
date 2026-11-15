@@ -424,7 +424,9 @@ export interface Blocker {
   message: string;
 }
 
-export type WarningCode = 'LOW_RES_REF' | 'MANY_REFS' | 'INFERRED_INPUT' | 'STALE_RESULT' | 'MIRROR_ASYMMETRIC' | 'PROMPT_SOFT_LENGTH';
+/** ASPECT_MISMATCH：该角度的模特底图与出片尺寸宽高比不一致，模型要自己补背景或裁边（决策 D18） */
+export type WarningCode =
+  'LOW_RES_REF' | 'MANY_REFS' | 'INFERRED_INPUT' | 'STALE_RESULT' | 'MIRROR_ASYMMETRIC' | 'PROMPT_SOFT_LENGTH' | 'ASPECT_MISMATCH';
 
 export interface Warning {
   code: WarningCode;
