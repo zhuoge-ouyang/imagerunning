@@ -1,6 +1,7 @@
-# 交接给 Codex：T6b 画质引导（描述分节提示、出片尺寸提醒、服装参考清晰度提醒）
+# 交接给 Codex：T6b 画质引导（描述分节提示、出片尺寸提醒、服装参考清晰度提醒、底图比例提醒）
 
-> 交接日期：2026-11-15。依据：画质实验 P0-3（`docs/报告/P0-3.md`）和决策 D17。`main` 不早于 `dfe3cce`。
+> 交接日期：2026-11-15。依据：画质实验 P0-3（`docs/报告/P0-3.md`）和决策 D17、D18。`main` 不早于 `2b4f5c7`。
+> **2026-11-15 更新**：新增第 3.5 节「模特底图比例提醒」（决策 D18，契约 `2b4f5c7`）。已经开工的执行者：先在工作树里执行 `git rebase main`，再把第 3.5 节一起做了。
 > 与 T10c（云端优化·界面接入）并行。两边都会改 `features/prompt/PromptPanel.tsx`，各改各的位置（见第 5 节），冲突由总控合并时处理。
 > 新开分支 `task/T6b-quality-guide`，工作树 `..\imagerunning-wt\T6b`。不需要显卡，也不需要真实 ComfyUI。
 
@@ -10,7 +11,7 @@
 你是「服装换装工作台」项目任务 T6b（画质引导）的执行者。
 第一步（必做）：在本机执行 git -C "D:\yunying_project\aicg学习\imagerunning" log --oneline -1，把输出原样贴给我。如果你不能在这台 Windows 电脑上运行命令、读写 D 盘，立即停下告诉我。
 主仓库：D:\yunying_project\aicg学习\imagerunning（本地 Git，主分支 main；不要推送到任何远程）。
-先阅读：docs/交接/Codex-T6b-画质引导.md（本文）、docs/报告/P0-3.md、docs/01-决策记录.md 的 D17、docs/03-数据契约.md、docs/04-协作规范.md、docs/报告/T6.md，以及 client/src/shared/ 下的全部文件（数据契约，禁止修改）。
+先阅读：docs/交接/Codex-T6b-画质引导.md（本文）、docs/报告/P0-3.md、docs/01-决策记录.md 的 D17、D18、docs/03-数据契约.md、docs/04-协作规范.md、docs/报告/T6.md，以及 client/src/shared/ 下的全部文件（数据契约，禁止修改）。
 按本文第 1 节准备工作树。只改本文第 5 节允许的文件。不需要显卡，不要连接真实 ComfyUI，不要访问网络。
 完成后按协作规范的模板写 docs/报告/T6b.md，证据放 evidence/T6b/，只提交到你自己的分支。不要合并到 main，也不要合并或改动其他任务的分支，合并由总控负责。
 最后告诉我「T6b 已完成」，并附上 git log --oneline main..task/T6b-quality-guide 的输出。
@@ -37,12 +38,13 @@ P0-3 的结论（详见报告）：
 - 约 250 万像素（1216×2048）是这个模型的最佳点；1536×2560 开始出现小腿和鞋子发糊、重影，身形被拉长。
 - 面料还原的上限由素材决定：衣服参考图只有 475×605 时，蕾丝花型本来就看不清。
 
-总控已经在 `main` 上做好（`dfe3cce`）：
+总控已经在 `main` 上做好（`dfe3cce`、`2b4f5c7`）：
 
 | 位置 | 内容 |
 |---|---|
 | `shared/constants.ts` | `DEFAULT_OUTPUT_SIZE`（3:4，1344×1792）；`OUTPUT_SIZE_PRESETS` 依次为「3:4 · 1344×1792（推荐）」「3:4 快速预览 · 768×1024」「跟随模特底图」；`LIMITS.outputSoftPixels`（= 1216×2048）；`LIMITS.garmentLowResLongEdge`（1000）、`LIMITS.garmentRecommendedLongEdge`（1500）；`GARMENT_DESCRIPTION_SECTIONS`（每个品类的描述分节：中文名 `zh`、英文标签 `en`、填写要点 `hint`） |
 | `store/factory.ts`、`templates/output.ts` | 新任务和三个内置出片模板默认 1344×1792；已有任务不变 |
+| `shared/types.ts`、`shared/constants.ts`（`2b4f5c7`） | 提醒码 `ASPECT_MISMATCH`；`LIMITS.aspectTolerance`（0.03） |
 
 T10c 同时在做：「AI 写描述」「润色」按 `GARMENT_DESCRIPTION_SECTIONS` 分节输出（第一行概括，之后每节一行，以英文标签加冒号开头）。本任务负责用户自己写描述时的引导。
 
@@ -99,10 +101,28 @@ T10c 同时在做：「AI 写描述」「润色」按 `GARMENT_DESCRIPTION_SECTI
   - 出片设置默认显示「3:4 · 1344×1792（推荐）」；自定义 1536×2560 时出现提醒，仍能保存；
   - 导入一张 475×605 的服装正面，格子出现低清标记，悬停文字和就绪检查的提醒都提到面料还原。
 
+### 3.5 模特底图比例提醒（决策 D18）
+
+用户以后按 1344×1792（3:4）准备模特底图。底图和出片尺寸比例对不上时，模型要自己补背景或裁边，人物可能被拉伸、压扁或裁掉脚。总控已补好契约（`2b4f5c7`）：提醒码 `ASPECT_MISMATCH`、常量 `LIMITS.aspectTolerance`（0.03）。
+
+1. **就绪检查**（`store/readiness.ts`）：
+   - 只在出片尺寸不是「跟随模特底图」（宽、高都大于 0）时检查。
+   - 对每个启用的角度，取该角度可用的模特底图（原图，或已确认的 AI 补图），计算 `|底图宽 ÷ 底图高 − 出片宽 ÷ 出片高| ÷ (出片宽 ÷ 出片高)`。大于 `LIMITS.aspectTolerance` 时加一条 `ASPECT_MISMATCH` 提醒。
+   - `Asset.width`、`Asset.height` 已按拍摄方向转正，直接用。
+   - 底图为空或补图未确认时不提醒，这两种情况已经有阻塞项。
+2. **提醒文字**写明原因和做法，例如：「正面：模特底图 917×1536（约 3:5）与出片尺寸 1344×1792（3:4）比例不同，模型会自己补背景或裁边，人物可能被拉伸或裁掉脚；建议把底图裁成 3:4，或在出片设置里改选『跟随模特底图』」。
+   - 比例尽量写成常见比例（3:4、2:3、9:16、3:5、1:1 等，相对误差 2% 以内），对不上时写成小数。
+3. **出片设置**：当前选中的尺寸（预设或自定义）与模特正面底图比例不一致时，在尺寸下方给同样意思的一行提示。没有正面底图、或选了「跟随模特底图」时不提示。不阻止保存。
+4. 只提醒，不阻止生成。沿用现有的提醒显示位置，不需要新界面。
+5. **测试**：
+   - 单测：917×1536 对 1344×1792 要提醒；1344×1792、3024×4032 对 1344×1792 不提醒；跟随底图不提醒；只有某个角度的底图比例不对时，只在那个角度提醒。
+   - e2e：导入 917×1536 的模特正面，就绪检查和出片设置都出现提醒；换成 1344×1792 的底图后提醒消失。
+6. 演示模式和已有测试里的模特图可能因此多出这条提醒。受影响的断言可以改，在报告里逐条说明。
+
 ## 4. 验收与证据
 
-- `npm run typecheck`、`npm test`、`npm run test:e2e` 全部通过，原有测试不回退（因新低清规则改过的断言除外，报告里逐条说明）。
-- `evidence/T6b/`（用 `UPDATE_EVIDENCE=1` 生成）：描述框的分节提示与软提醒、出片设置的两种提醒、服装低清标记与就绪检查提醒的截图。
+- `npm run typecheck`、`npm test`、`npm run test:e2e` 全部通过，原有测试不回退（因新低清规则或比例提醒改过的断言除外，报告里逐条说明）。
+- `evidence/T6b/`（用 `UPDATE_EVIDENCE=1` 生成）：描述框的分节提示与软提醒、出片设置的两种提醒、服装低清标记与就绪检查提醒、模特底图比例提醒（就绪检查和出片设置）的截图。
 - 报告按协作规范模板写，「需要用户决定的事」里列出你拿不准的文案。
 
 ## 5. 边界
@@ -111,6 +131,6 @@ T10c 同时在做：「AI 写描述」「润色」按 `GARMENT_DESCRIPTION_SECTI
 |---|---|
 | `renderer/src/features/prompt/**`。其中 `PromptPanel.tsx` 只改描述框的填写提示和框下方的提醒 | 动「AI 写描述」「润色」两个按钮、`onOptimize`、「AI 优化」入口（归 T10c，与本任务并行） |
 | `renderer/src/features/assets/ReferenceMatrix.tsx` 及其样式 | `client/src/shared/**`（契约问题写进报告，由总控改） |
-| `main/store/readiness.ts`、`main/store/assets.ts`，只改低清判断和提醒文字 | `main/optimizer/**`、`features/optimizer/**`、`app/Workbench.tsx`（归 T10c） |
-| 新增 `tests/unit/T6b-*`、`tests/e2e/T6b-*`；因新低清规则而失效的其他测试断言 | `templates/**`、`main/prompt/**`：不改模板文字和提示词编译输出，免得 T6 快照和真机对照失效 |
+| `main/store/readiness.ts`、`main/store/assets.ts`，只改低清判断、比例提醒和提醒文字 | `main/optimizer/**`、`features/optimizer/**`、`app/Workbench.tsx`（归 T10c） |
+| 新增 `tests/unit/T6b-*`、`tests/e2e/T6b-*`；因新低清规则或比例提醒而失效的其他测试断言 | `templates/**`、`main/prompt/**`：不改模板文字和提示词编译输出，免得 T6 快照和真机对照失效 |
 | `evidence/T6b/**`、`docs/报告/T6b.md` | `comfy/**`、`generation/**`、`export/**`、`preload/**`、`main/index.ts`；访问网络或真实 ComfyUI |
