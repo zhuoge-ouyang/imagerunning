@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { Braces, FileText, Sparkles } from 'lucide-react';
+import { Braces, FileText } from 'lucide-react';
 import { ANGLES, ANGLE_LABEL } from '@shared/constants';
-import type { Angle, Project } from '@shared/types';
+import type { Angle, GarmentId, Project } from '@shared/types';
 import { Button } from '../../components/controls';
 import { reportFailure } from '../../state/workbench';
+import type { OptimizerAction } from '../optimizer/GarmentOptimizer';
 import { OutputSettingsDialog } from './OutputSettingsDialog';
 import { FinalPromptDialog } from './PromptPreview';
 import { TemplateDialog } from './TemplateDialog';
@@ -13,7 +14,7 @@ import styles from './prompt.module.css';
 export type PromptTab = 'common' | Angle;
 const tabs: PromptTab[] = ['common', ...ANGLES];
 
-export function PromptPanel({ project, angle, editor, tab, height, onTab, onResize, onOptimize }: {
+export function PromptPanel({ project, angle, editor, tab, height, onTab, onResize, canOptimize, onOptimize }: {
   project: Project;
   angle: Angle;
   editor: PromptEditor;
@@ -21,7 +22,8 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
   height: number;
   onTab: (tab: PromptTab) => void;
   onResize: (height: number) => void;
-  onOptimize: () => void;
+  canOptimize: boolean;
+  onOptimize: (action: OptimizerAction, garmentId: GarmentId, text: string) => void;
 }) {
   const id = useId();
   const drag = useRef<{ y: number; height: number }>(null);
@@ -55,15 +57,17 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
 
   function editorField(field: PromptField, label: string, saved: string, garment = false) {
     const fieldId = id + '-field-' + field;
+    const text = editor.drafts[project.id]?.[field]?.value ?? saved;
     return <div key={field} className={styles.editField}>
       <div className={styles.fieldHeading}>
         <label htmlFor={fieldId}>{label}</label>
-        {garment && <span className={styles.aiActions} title="需要配置云端服务">
-          <Button variant="text" disabled>AI 写描述</Button>
-          <Button variant="text" disabled>润色</Button>
+        {garment && (field === 'g1' || field === 'g2') && <span className={styles.aiActions}
+          title={canOptimize ? undefined : '先在全局设置里配置云端服务'} tabIndex={canOptimize ? undefined : 0}>
+          <Button variant="text" disabled={!canOptimize} onClick={() => onOptimize('describe', field, text)}>AI 写描述</Button>
+          <Button variant="text" disabled={!canOptimize || !text.trim()} onClick={() => onOptimize('refine', field, text)}>润色</Button>
         </span>}
       </div>
-      <textarea id={fieldId} value={editor.drafts[project.id]?.[field]?.value ?? saved}
+      <textarea id={fieldId} value={text}
         onChange={(event) => editor.change(project.id, field, saved, event.currentTarget.value,
           (event.nativeEvent as InputEvent).isComposing)}
         onCompositionEnd={(event) => editor.change(project.id, field, saved, event.currentTarget.value)} />
@@ -97,7 +101,6 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
         <Button onClick={() => void open('fitting')}><FileText size={15} />换装模板</Button>
         <Button onClick={() => void open('output')}>出片模板</Button>
         <Button onClick={() => void open('settings')}>出片设置</Button>
-        <Button onClick={onOptimize}><Sparkles size={15} />AI 优化</Button>
       </div>
     </div>
     <div className={styles.row}>
