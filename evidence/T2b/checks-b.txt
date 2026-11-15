@@ -1,0 +1,122 @@
+T2b B / main a475f98 / 真实项目目录和 GPU 配置已隔离
+npm run typecheck
+
+> garment-studio@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+
+exit 0
+npm test
+
+> garment-studio@0.1.0 test
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.0 D:/yunying_project/aicg学习/imagerunning-wt/T2b/client
+
+
+ Test Files  13 passed | 1 skipped (14)
+      Tests  162 passed | 1 skipped (163)
+   Start at  15:12:40
+   Duration  13.53s (tests 90%, import 5%, transform 4%)
+
+exit 0
+npm run test:e2e
+
+> garment-studio@0.1.0 test:e2e
+> npm run build && playwright test
+
+
+> garment-studio@0.1.0 build
+> electron-vite build
+
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 51 modules transformed.
+rendering chunks...
+out/main/settingsAccess-mAvAozPE.js    0.14 kB
+out/main/electronStore-BMG3i2go.js     0.46 kB
+out/main/index.js                    199.95 kB
+
+✓ built in 29ms
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  1.53 kB
+
+✓ built in 6ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2116 modules transformed.
+rendering chunks...
+out/renderer/index.html                   0.68 kB
+out/renderer/assets/index-Cd1S2QDF.css   26.49 kB
+out/renderer/assets/index-aXzg6iTN.js   718.69 kB
+
+✓ built in 257ms
+
+Running 11 tests using 1 worker
+
+(node:53508) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\e2e\T0-smoke.spec.ts:14:1 › 演示模式启动：标题、样例任务、素材缩略图与模拟生成 (4.4s)
+  ok  2 tests\e2e\T1-workbench.spec.ts:63:1 › 演示状态、弹窗、错误、快捷键及实际生成 (9.8s)
+  ok  3 tests\e2e\T1-workbench.spec.ts:229:3 › 窗口 1280×800 @ 100% (754ms)
+  ok  4 tests\e2e\T1-workbench.spec.ts:229:3 › 窗口 1487×1058 @ 125% (935ms)
+  ok  5 tests\e2e\T1-workbench.spec.ts:229:3 › 窗口 1487×1058 @ 150% (1.0s)
+  ok  6 tests\e2e\T2-assets-ui.spec.ts:87:1 › 真实素材区批量拖放、定向导入、粘贴、镜像、文字替代与重启 (11.3s)
+  ok  7 tests\e2e\T2-assets-ui.spec.ts:257:1 › 真实模式仍能打开正常任务，从顶栏恢复损坏任务并保留损坏文件 (1.9s)
+  ok  8 tests\e2e\T2-store.spec.ts:25:1 › 真实模式导入、分配、编辑，退出后重开状态一致 (2.4s)
+  ok  9 tests\e2e\T3-connection.spec.mts:11:1 › 真实模式通过 IPC 检查和复用模拟 ComfyUI (824ms)
+  ok 10 tests\e2e\T3-ui.spec.mts:73:1 › 真实模式保存连接设置，生成待审核结果，再显示执行失败的原因和恢复动作 (8.1s)
+  ok 11 tests\e2e\T3-ui.spec.mts:140:1 › 真实模式重开后出现显存确认，跳过不释放，确认后仅调用模拟服务的 /free (1.9s)
+
+  11 passed (44.2s)
+exit 0
+npm run test:e2e -- T2-assets-ui.spec.ts (UPDATE_EVIDENCE=1)
+
+> garment-studio@0.1.0 test:e2e
+> npm run build && playwright test T2-assets-ui.spec.ts
+
+
+> garment-studio@0.1.0 build
+> electron-vite build
+
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 51 modules transformed.
+rendering chunks...
+out/main/settingsAccess-mAvAozPE.js    0.14 kB
+out/main/electronStore-BMG3i2go.js     0.46 kB
+out/main/index.js                    199.95 kB
+
+✓ built in 29ms
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  1.53 kB
+
+✓ built in 7ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2116 modules transformed.
+rendering chunks...
+out/renderer/index.html                   0.68 kB
+out/renderer/assets/index-Cd1S2QDF.css   26.49 kB
+out/renderer/assets/index-aXzg6iTN.js   718.69 kB
+
+✓ built in 256ms
+
+Running 2 tests using 1 worker
+
+(node:47040) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\T2-assets-ui.spec.ts:87:1 › 真实素材区批量拖放、定向导入、粘贴、镜像、文字替代与重启 (12.1s)
+  ok 2 tests\e2e\T2-assets-ui.spec.ts:257:1 › 真实模式仍能打开正常任务，从顶栏恢复损坏任务并保留损坏文件 (1.7s)
+
+  2 passed (14.3s)
+exit 0

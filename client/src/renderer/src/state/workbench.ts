@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { StudioError, makeError } from '@shared/errors';
 import type {
-  Angle, AppErrorShape, AppInfo, AppSettings, ConnectionReport, GpuScan, Id, JobProgress, Project,
+  Angle, AppErrorShape, AppInfo, AppSettings, ConnectionReport, DamagedProject, GpuScan, Id, JobProgress, Project,
   ProjectSummary, QueueSnapshot, RefKey,
 } from '@shared/types';
 
@@ -14,6 +14,7 @@ interface WorkbenchState {
   info: AppInfo | null;
   settings: AppSettings | null;
   projects: ProjectSummary[];
+  damaged: DamagedProject[];
   project: Project | null;
   initialized: boolean;
   angle: Angle;
@@ -32,6 +33,7 @@ export const useWorkbench = create<WorkbenchState>((set) => ({
   info: null,
   settings: null,
   projects: [],
+  damaged: [],
   project: null,
   initialized: false,
   angle: 'front',
@@ -85,6 +87,11 @@ export async function openProject(id: Id) {
     useWorkbench.setState({ opening: null });
     reportFailure('打开任务失败', error);
   }
+}
+
+export async function refreshDamagedProjects(): Promise<void> {
+  const damaged = await window.api.projects.listDamaged();
+  useWorkbench.setState({ damaged });
 }
 
 export function connectWorkbench() {
@@ -143,6 +150,11 @@ export function connectWorkbench() {
   }
 
   void initialize();
+  void api.projects.listDamaged().then((damaged) => {
+    if (alive) useWorkbench.setState({ damaged });
+  }, (error: unknown) => {
+    if (alive) reportFailure('读取损坏任务失败', error);
+  });
   return () => {
     alive = false;
     unbind.forEach((off) => off());

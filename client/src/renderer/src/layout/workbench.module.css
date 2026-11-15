@@ -11,6 +11,12 @@
 .projectPicker [aria-controls] + div { width: max-content; max-width: min(380px, 85vw); }
 .popupHeading { padding: 6px 8px; color: var(--muted); display: flex; justify-content: space-between; gap: var(--space-3); }
 .popupDivider { border-top: 1px solid var(--border); margin: var(--space-1) 0; }
+.damagedProjects { border-top: 1px solid var(--border); padding: var(--space-2); overflow-wrap: anywhere; }
+.damagedProjects ul { list-style: none; padding: 0; margin: var(--space-2) 0 0; display: grid; gap: var(--space-2); }
+.damagedProjects li { background: var(--amber-soft); padding: var(--space-2); border-radius: var(--radius-sm); }
+.damagedProjects li p { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.damagedProjects li > div { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
+.damagedProjects button { font-size: var(--fs-body); line-height: var(--lh-body); }
 .projectThumb { width: 25px; height: 32px; object-fit: cover; border-radius: 3px; }
 .projectPicker small { display: block; color: var(--muted); }
 .topBar .connection { color: var(--text); padding-inline: 5px; font-weight: 500; white-space: nowrap; }

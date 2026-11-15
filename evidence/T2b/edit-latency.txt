@@ -1,0 +1,5 @@
+T2b A1，真实 Electron IPC。每次空闲 350 ms，单位 ms。
+返修前（d827dc9）
+{ samplesMs: [ 320.2, 320.7, 320.8, 319, 319.5 ], medianMs: 320.2 }
+返修后（A 段 rebase 前）
+{ samplesMs: [ 8.9, 10.5, 8.6, 9, 8.9 ], medianMs: 8.9 }
