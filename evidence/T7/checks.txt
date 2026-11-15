@@ -1,0 +1,46 @@
+T7 本机验收 2026-11-15
+工作树 D:\yunying_project\aicg学习\imagerunning-wt\T7
+
+初次 git status / git log --oneline -1
+On branch task/T7-review
+nothing to commit, working tree clean
+8888d80 合并 T2b：任务存储返修与素材界面
+
+git merge --ff-only main
+Updating 8888d80..9a6ce86
+Fast-forward
+
+基线 npm ci、npm run setup:electron
+均退出 0。T7 的 client/node_modules 是独立安装目录。
+
+基线 npm run typecheck、npm test
+类型检查退出 0。
+Test Files  13 passed | 1 skipped (14)
+Tests       162 passed | 1 skipped (163)
+
+基线 npm run test:e2e
+10 passed，1 failed。T2-store 在点击切换任务时被启动弹窗拦住。
+在 T7 本地临时测试配置仅关闭 gpu.checkOnStartup 后，复跑 T2-store，1 passed。
+
+交付 npm run typecheck、npm test
+类型检查退出 0。
+Test Files  14 passed | 1 skipped (15)
+Tests       169 passed | 1 skipped (170)
+跳过项为原有真实显卡探针；T7 导出专项 7 passed。
+
+交付 npm run test:e2e
+Vite 主进程、预加载、渲染进程构建通过。
+13 passed (1.4m)
+用完上述 T7 临时测试配置后已清理。
+
+交付 UPDATE_EVIDENCE=1 npm run test:e2e -- T7-review.spec.ts
+专项 2 passed。界面证据来自 Electron 实际运行。真实模式的图片生成使用本机模拟 ComfyUI。
+
+变基到 1b10ebf（已合入 T10b 和 T3c）后复测
+npm run typecheck：退出 0。
+npm test：
+Test Files  14 passed | 1 skipped (15)
+Tests       195 passed | 1 skipped (196)
+npm run test:e2e：
+15 passed (1.5m)
+T7 临时显存扫描测试配置已清理。
