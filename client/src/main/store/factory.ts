@@ -1,7 +1,9 @@
 /**
  * 任务数据的纯函数工具（不依赖 electron，便于单测）：新建空任务、生成列表摘要
  */
-import { ANGLES, EMPTY_CHECKLIST, GARMENT_CATEGORY_LABEL, LIMITS, OUTFIT_LAYOUT, emptySlot } from '@shared/constants';
+import {
+  ANGLES, DEFAULT_OUTPUT_SIZE, EMPTY_CHECKLIST, GARMENT_CATEGORY_LABEL, LIMITS, OUTFIT_LAYOUT, emptySlot,
+} from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type { CreateProjectInput, DuplicateProjectInput } from '@shared/ipc';
 import {
@@ -123,8 +125,8 @@ export function createEmptyProject(input: CreateProjectInput, id: Id, now: IsoTi
       fixTags: perAngle<string[]>(() => []),
     },
     output: {
-      width: 0,
-      height: 0,
+      width: DEFAULT_OUTPUT_SIZE.width,
+      height: DEFAULT_OUTPUT_SIZE.height,
       candidates: LIMITS.defaultCandidates,
       seedMode: 'fixed',
       seed: DEFAULT_SEED,

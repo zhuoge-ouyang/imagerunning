@@ -24,7 +24,7 @@ it('内置模板可预览，自定义模板可落盘重载，使用中的模板�
   expect(builtins.filter(({ kind }) => kind === 'fitting')).toHaveLength(6);
   expect(builtins.filter(({ kind }) => kind === 'output')).toHaveLength(3);
   expect(builtins.find(({ id }) => id === 'output/studio-gray@1')?.defaultOutput).toMatchObject({
-    width: 0, height: 0, candidates: 2, seedMode: 'fixed',
+    width: 1344, height: 1792, candidates: 2, seedMode: 'fixed',
   });
   await expect(api.preview(project.id, 'front', 'fitting/top@1')).rejects.toMatchObject({ appError: { code: 'TEMPLATE_NOT_FOUND' } });
   const preview = await api.preview(project.id, 'front', 'output/studio-gray@1');

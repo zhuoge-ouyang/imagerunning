@@ -1,8 +1,11 @@
-import { LIMITS } from '@shared/constants';
+import { DEFAULT_OUTPUT_SIZE, LIMITS } from '@shared/constants';
 import type { OutputTemplate } from '../src/main/prompt/catalog';
 import { DEFAULT_SEED } from '../src/main/store/factory';
 
-const defaultOutput = { width: 0, height: 0, candidates: LIMITS.defaultCandidates, seedMode: 'fixed', seed: DEFAULT_SEED } as const;
+const defaultOutput = {
+  width: DEFAULT_OUTPUT_SIZE.width, height: DEFAULT_OUTPUT_SIZE.height,
+  candidates: LIMITS.defaultCandidates, seedMode: 'fixed', seed: DEFAULT_SEED,
+} as const;
 const framing = ' Preserve the original camera angle, centered full-body head-to-toe framing, and visible shoes.';
 
 export const outputTemplates: OutputTemplate[] = [

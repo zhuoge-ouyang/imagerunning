@@ -185,8 +185,8 @@ describe('createEmptyProject', () => {
       expect(project.prompt.fittingTemplateId).toBe(`fitting/${outfitType}@1`);
       expect(project.prompt.outputPresetId).toBe('output/keep-background@1');
       expect(project.output).toEqual({
-        width: 0,
-        height: 0,
+        width: 1344,
+        height: 1792,
         candidates: LIMITS.defaultCandidates,
         seedMode: 'fixed',
         seed: 5942031,

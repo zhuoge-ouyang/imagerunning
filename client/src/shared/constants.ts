@@ -69,6 +69,47 @@ export const OUTFIT_LABEL: Record<OutfitType, string> = {
 export const SINGLE_OUTFITS: readonly OutfitType[] = ['top', 'pants', 'skirt', 'dress'];
 export const DOUBLE_OUTFITS: readonly OutfitType[] = ['top+pants', 'top+skirt'];
 
+/** 服装描述里的一节（决策 D17） */
+export interface DescriptionSection {
+  id: string;
+  /** 中文节名：描述框提示、中文摘要用 */
+  zh: string;
+  /** 英文标签：英文描述里这一节以 `<en>: ` 开头 */
+  en: string;
+  /** 这一节要写清什么（中文）：描述框的填写提示和云端优化的指令都用它 */
+  hint: string;
+}
+
+type DescriptionSectionKey =
+  'neckline' | 'closures' | 'sleeves' | 'body' | 'bodice' | 'skirt' | 'waist' | 'legs' | 'trims' | 'fabric';
+
+const DESCRIPTION_SECTION: Record<DescriptionSectionKey, DescriptionSection> = {
+  neckline: { id: 'neckline', zh: '领口与开口', en: 'Neckline & openings', hint: '领型和领高；开口、镂空、钥匙孔的形状、位置和大小' },
+  closures: { id: 'closures', zh: '闭合件', en: 'Closures', hint: '拉链、纽扣、挂钩、系带的类型和位置（前中、后中、侧边）' },
+  sleeves: { id: 'sleeves', zh: '袖', en: 'Sleeves', hint: '袖型、袖长、袖口和肩部（泡泡肩、落肩、无袖、吊带）' },
+  body: { id: 'body', zh: '衣身', en: 'Body', hint: '衣长、廓形、分割线、下摆形状' },
+  bodice: { id: 'bodice', zh: '衣身', en: 'Bodice', hint: '上身廓形、胸型、腰线、骨线或分割线' },
+  skirt: { id: 'skirt', zh: '裙身', en: 'Skirt', hint: '裙长、廓形、层次、褶皱、下摆形状' },
+  waist: { id: 'waist', zh: '腰头与闭合件', en: 'Waistband & closures', hint: '腰头高低和宽度；拉链、纽扣、系带的类型和位置' },
+  legs: { id: 'legs', zh: '裤身', en: 'Legs', hint: '裤型（直筒、阔腿、紧身等）、裤长、裤脚和口袋' },
+  trims: { id: 'trims', zh: '饰件', en: 'Trims', hint: '蝴蝶结、吊坠、刺绣、印花、珠片等饰件及其位置' },
+  fabric: { id: 'fabric', zh: '面料', en: 'Fabric', hint: '各部位的面料、透明度、光泽和花纹（如蕾丝花型）' },
+};
+
+/**
+ * 服装描述的分节（决策 D17，依据 P0-3：描述写清开口、闭合件、饰件的位置后，领口结构才画对）。
+ * - 写法：第一行概括品类、主色、长度和廓形；之后按顺序每节一行，英文以 `<en>: ` 开头、中文以 `<zh>：` 开头；不适用的节省略。
+ * - 「AI 写描述」「润色」按它输出；描述框按它给填写提示，并提醒还没写到的节（只提醒，不阻止生成）。
+ */
+export const GARMENT_DESCRIPTION_SECTIONS: Record<GarmentCategory, readonly DescriptionSection[]> = {
+  top: [DESCRIPTION_SECTION.neckline, DESCRIPTION_SECTION.closures, DESCRIPTION_SECTION.sleeves, DESCRIPTION_SECTION.body,
+    DESCRIPTION_SECTION.trims, DESCRIPTION_SECTION.fabric],
+  pants: [DESCRIPTION_SECTION.waist, DESCRIPTION_SECTION.legs, DESCRIPTION_SECTION.trims, DESCRIPTION_SECTION.fabric],
+  skirt: [DESCRIPTION_SECTION.waist, DESCRIPTION_SECTION.skirt, DESCRIPTION_SECTION.trims, DESCRIPTION_SECTION.fabric],
+  dress: [DESCRIPTION_SECTION.neckline, DESCRIPTION_SECTION.closures, DESCRIPTION_SECTION.sleeves, DESCRIPTION_SECTION.bodice,
+    DESCRIPTION_SECTION.skirt, DESCRIPTION_SECTION.trims, DESCRIPTION_SECTION.fabric],
+};
+
 /** H3 Image 本机实测配置（见交接文档第 4 节与试跑 JSON） */
 export const DEFAULT_MODEL_CONFIG: ModelConfig = {
   unet: 'minimax_h3_image_pruned_w4a8.safetensors',
@@ -141,13 +182,31 @@ export const LIMITS = {
    */
   promptSoftLength: 13_100,
   promptCjkWeight: 4.1,
+  /**
+   * 出片像素软上限（决策 D17，依据 P0-3）：= 1216×2048，是 P0-3 验证过的最大尺寸。宽×高超过它时只提醒
+   * 「可能出现小腿和鞋子发糊、重影，身形被拉长」（实测 1536×2560），不阻止保存。
+   */
+  outputSoftPixels: 2_490_368,
+  /**
+   * 服装参考清晰度（决策 D17，依据 P0-3）：服装的视角图、辅助参考、特写长边低于 garmentLowResLongEdge 时也算低清（LOW_RES_REF），
+   * 提醒里写明会影响面料和花纹还原，并建议服装照片长边不低于 garmentRecommendedLongEdge。模特底图仍只看 lowResShortEdge。
+   */
+  garmentLowResLongEdge: 1000,
+  garmentRecommendedLongEdge: 1500,
 } as const;
 
-/** 出片尺寸预设（决策 D14，依据 P0-2 S1）：宽高为 0 表示跟随 Picture 1（模特底图） */
+/**
+ * 新任务和内置出片模板的默认出片尺寸（决策 D17）：3:4，约 241 万像素。
+ * 依据 P0-3：约 250 万像素（1216×2048）是 H3 Image 的最佳点，比跟随底图明显清晰；用户选定通用比例 3:4，
+ * 模特底图也按 1344×1792 准备，输出与底图同比例，模型不用补背景或裁边。
+ */
+export const DEFAULT_OUTPUT_SIZE = { width: 1344, height: 1792 } as const;
+
+/** 出片尺寸预设（决策 D14、D17）：宽高为 0 表示跟随 Picture 1（模特底图）。第一项是推荐的默认值；宽高都是 64 的倍数 */
 export const OUTPUT_SIZE_PRESETS: readonly { id: string; label: string; width: number; height: number }[] = [
-  { id: 'follow', label: '跟随模特底图（推荐）', width: 0, height: 0 },
-  { id: 'preview', label: '快速预览 768×1280', width: 768, height: 1280 },
-  { id: 'detail', label: '看细节 1216×2048', width: 1216, height: 2048 },
+  { id: 'standard', label: '3:4 · 1344×1792（推荐）', width: DEFAULT_OUTPUT_SIZE.width, height: DEFAULT_OUTPUT_SIZE.height },
+  { id: 'preview', label: '3:4 快速预览 · 768×1024', width: 768, height: 1024 },
+  { id: 'follow', label: '跟随模特底图', width: 0, height: 0 },
 ];
 
 /**

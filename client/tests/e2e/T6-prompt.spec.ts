@@ -105,7 +105,7 @@ test('提示词编辑、预览、模板应用、撤销重做和出片设置', as
     await templates.getByRole('button', { name: '使用模板默认出片设置' }).click();
     await page.getByRole('button', { name: '出片设置', exact: true }).click();
     await expect(output.getByLabel('每角度候选数')).toHaveValue('2');
-    await expect(output.getByLabel('输出尺寸')).toHaveValue('follow');
+    await expect(output.getByLabel('输出尺寸')).toHaveValue('standard');
     await expect(output.getByLabel('种子模式')).toHaveValue('fixed');
     await output.getByLabel('输出尺寸').selectOption('preview');
     await output.getByLabel('输出尺寸').selectOption('custom');
