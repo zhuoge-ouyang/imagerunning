@@ -1,7 +1,8 @@
 # 交接给 Codex：T10 云端提示词优化（主进程部分，先接 ChatGPT）
 
-> 交接日期：2026-11-14。`main` 已包含 T0 工程骨架和决策 D13 的契约更新（多服务配置）。**主进程部分现在就可以开工。**
-> 本次只做主进程。界面部分（设置里的服务配置、「AI 写描述」按钮与建议对话框）要等 T1、T6 合并后另行交接。
+> 交接日期：2026-11-14；2026-11-15 更新：T1 界面外壳、T2 第一部分已合并到 `main`（`e52670a`）。**主进程部分现在就可以开工。**
+> 本次只做主进程。T1 已经画好设置里的服务配置界面（`renderer/src/features/optimizer/OptimizerSettings.tsx`，调用 `optimizer.test` / `optimizer.listModels`），你的主进程实现完成后它在真实模式下就能用，请在报告里写明手动验证结果。「AI 写描述」按钮与建议对话框要等 T6 合并后另行交接。
+> 真实模式的任务存储已由 T2 实现（`FileProjectStore`），表里「T2 合并前」的说法已过时；单测仍建议用 `MemoryProjectStore`。
 > 详细要求以 `docs/任务书/T10-云端提示词优化.md` 为准；本文给出开工步骤、代码入口和边界。
 
 ## 0. 直接粘贴给 Codex 的开工指令
@@ -49,7 +50,7 @@ cd ..\imagerunning-wt\T10\client
 npm install
 npm run setup:electron      # 慢的话先执行 $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 npm run typecheck
-npm test                    # 基线：2 个文件、29 项通过
+npm test                    # 基线（e52670a）：5 个文件、78 项通过；npm run test:e2e：6 项通过
 ```
 
 ## 4. 实现要点

@@ -126,6 +126,9 @@ export const LIMITS = {
   lowResShortEdge: 768,
   /** 单个角度参考图超过这个数量时提示「会明显变慢」 */
   manyRefs: 4,
+  /** 导入上限：单个文件字节数、图像像素数；超出返回 ASSET_UNSUPPORTED（message 写明上限） */
+  maxImportBytes: 64 * 1024 * 1024,
+  maxImportPixels: 100_000_000,
   minCandidates: 1,
   maxCandidates: 4,
   defaultCandidates: 2,
