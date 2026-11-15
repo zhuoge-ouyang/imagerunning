@@ -131,7 +131,21 @@ export const LIMITS = {
   defaultCandidates: 2,
   /** 云端优化上传前的图片长边上限 */
   optimizerMaxImageEdge: 1536,
+  /**
+   * 提示词长度软提醒（决策 D14，取 P0-2 S10 实测最大样例的 80%）。
+   * 按「英文等效字符」计：中日韩字符每个算 promptCjkWeight 个，其余字符每个算 1 个；
+   * 超过 promptSoftLength 只在 warnings 里提醒，不阻止提交（约等于纯英文 13,100 字符、纯中文 3,200 字符）。
+   */
+  promptSoftLength: 13_100,
+  promptCjkWeight: 4.1,
 } as const;
+
+/** 出片尺寸预设（决策 D14，依据 P0-2 S1）：宽高为 0 表示跟随 Picture 1（模特底图） */
+export const OUTPUT_SIZE_PRESETS: readonly { id: string; label: string; width: number; height: number }[] = [
+  { id: 'follow', label: '跟随模特底图（推荐）', width: 0, height: 0 },
+  { id: 'preview', label: '快速预览 768×1280', width: 768, height: 1280 },
+  { id: 'detail', label: '看细节 1216×2048', width: 1216, height: 2048 },
+];
 
 /**
  * 内置的云端服务预设（决策 D13）。首版只有 ChatGPT（OpenAI 官方）；

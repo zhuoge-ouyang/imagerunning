@@ -171,7 +171,8 @@ export type ReviewStatus = 'none' | 'pending' | 'approved' | 'needs_fix';
  *   garment:<gid>:view:<angle>
  *   garment:<gid>:aux:<auxId>
  *   garment:<gid>:detail:<detailId>
- *   result:<angle>            （M2：已通过的成片作为一致性参考）
+ *   result:<angle>            已通过的成片作为一致性参考：M1 只用于侧面/背面手动加入 result:front（决策 D14），
+ *                             解析为该角度选中且已通过的结果，参考角色 consistency；该结果未通过时跳过
  */
 export type RefKey = string;
 
@@ -214,7 +215,7 @@ export type JobTarget = { type: 'model' } | { type: 'garment'; garmentId: Garmen
  * garment_view 服装某角度的图
  * garment_aux  服装辅助参考
  * detail       特写
- * consistency  已通过成片作一致性参考（M2）
+ * consistency  已通过成片作一致性参考（决策 D14：M1 只支持侧面/背面手动加入正面成片）
  * fill_source  补图时的来源图（M2）
  */
 export type RefRole = 'model_base' | 'garment_view' | 'garment_aux' | 'detail' | 'consistency' | 'fill_source';
