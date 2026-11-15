@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "COMFY_TIMEOUT",
+    "message": "生成超时。",
+    "recovery": "首次加载模型会比较慢，可以在设置里调大超时，或查看 ComfyUI 日志是否卡住。",
+    "detail": "候选 1：生成超时。"
+  },
+  "pending": 0,
+  "running": 0
+}
