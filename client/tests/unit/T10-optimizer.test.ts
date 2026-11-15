@@ -162,9 +162,28 @@ afterAll(async () => {
 
 describe('T10 服务配置与请求', () => {
   it('从指定配置获取排序后的模型列表，允许模型为空且未同意上传', async () => {
+    respond = (_request, response) => json(response, {
+      data: [
+        { id: 'gpt-5-mini' },
+        { id: 'text-embedding-3-small' },
+        { id: 'tts-1-hd' },
+        { id: 'whisper-1' },
+        { id: 'dall-e-3' },
+        { id: 'gpt-image-1' },
+        { id: 'omni-moderation-latest' },
+        { id: 'text-moderation-stable' },
+        { id: 'gpt-4o-mini-transcribe' },
+        { id: 'gpt-realtime' },
+        { id: 'ft:gpt-4o:fixture:whisper' },
+        { name: 'missing id' },
+        { id: 42 },
+        { id: ' ' },
+        null,
+      ],
+    });
     const draft = { ...profile, id: 'other', model: '', uploadConsented: false };
     settings.optimizer.profiles.push(draft);
-    expect(await optimizer.listModels(draft.id)).toEqual(['a-fixture', 'z-fixture']);
+    expect(await optimizer.listModels(draft.id)).toEqual(['ft:gpt-4o:fixture:whisper', 'gpt-5-mini']);
     expect(getOptimizerKey).toHaveBeenCalledExactlyOnceWith(draft.id);
     expect(requests).toEqual([expect.objectContaining({
       path: '/v1/models',
@@ -191,6 +210,18 @@ describe('T10 服务配置与请求', () => {
       contentType: 'application/json',
       body: { model: MOCK_MODEL, input: expect.any(String), max_output_tokens: 64, store: false },
     })]);
+  });
+
+  it.each([
+    ['完成且没有文本', { status: 'completed' }],
+    ['推理达到输出上限', {
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+      output: [{ type: 'reasoning', summary: [] }],
+    }],
+  ])('连通测试接受 HTTP 200 的响应：%s', async (_label, payload) => {
+    respond = (_request, response) => json(response, payload);
+    await expect(optimizer.test()).resolves.toMatchObject({ ok: true });
   });
 
   it('显式测试另一配置时读取自己的凭据和模型', async () => {
@@ -330,8 +361,6 @@ describe('T10 服装描述', () => {
 describe('T10 响应错误', () => {
   it.each([
     [401, 'OPTIMIZER_AUTH'],
-    [403, 'OPTIMIZER_AUTH'],
-    [404, 'OPTIMIZER_MODEL'],
     [429, 'OPTIMIZER_RATE_LIMIT'],
     [500, 'OPTIMIZER_HTTP'],
   ])('HTTP %i → %s，detail 先脱敏再截断', async (status, code) => {
@@ -352,6 +381,49 @@ describe('T10 响应错误', () => {
     }
   });
 
+  it.each([
+    ['地区限制', { code: 'unsupported_country_region_territory', type: 'request_forbidden' },
+      'OPTIMIZER_NETWORK', '国家或地区', '代理出口'],
+    ['地区限制由 type 标记', { code: null, type: 'unsupported_country_region_territory' },
+      'OPTIMIZER_NETWORK', '国家或地区', '代理出口'],
+    ['模型不可用', { code: 'model_not_found', type: 'invalid_request_error' },
+      'OPTIMIZER_MODEL', '所选模型不存在', '模型访问权限'],
+    ['模型参数无权限', { code: 'insufficient_permissions', param: 'model' },
+      'OPTIMIZER_MODEL', '当前项目无权使用', '模型访问权限'],
+    ['凭据无效', { code: 'invalid_api_key', type: 'invalid_request_error' },
+      'OPTIMIZER_AUTH', '拒绝了 API Key', '重新填写 API Key'],
+    ['凭据无效由 type 标记', { code: null, type: 'invalid_api_key' },
+      'OPTIMIZER_AUTH', '拒绝了 API Key', '重新填写 API Key'],
+    ['未标明拒绝对象', { type: 'permission_denied' },
+      'OPTIMIZER_HTTP', '返回错误', '技术细节'],
+  ] as const)('按服务错误判定 HTTP 403：%s', async (_label, error, code, message, recovery) => {
+    respond = (_request, response) => json(response, {
+      error: { ...error, message: 'fixture echo ' + SYNTHETIC_BEARER },
+    }, 403);
+    await expect(optimizer.test()).rejects.toMatchObject({
+      appError: {
+        code,
+        message: expect.stringContaining(message),
+        recovery: expect.stringContaining(recovery),
+        detail: 'HTTP 403: fixture echo [已脱敏]',
+      },
+    });
+  });
+
+  it('HTTP 404 带 model_not_found 时提示检查模型及项目权限', async () => {
+    respond = (_request, response) => json(response, {
+      error: { code: 'model_not_found', message: 'fixture echo ' + SYNTHETIC_BEARER },
+    }, 404);
+    await expect(optimizer.test()).rejects.toMatchObject({
+      appError: {
+        code: 'OPTIMIZER_MODEL',
+        message: expect.stringContaining('所选模型不存在'),
+        recovery: expect.stringContaining('模型访问权限'),
+        detail: 'HTTP 404: fixture echo [已脱敏]',
+      },
+    });
+  });
+
   it('将图片输入能力不兼容映射为模型错误', async () => {
     respond = (_request, response) => json(response, {
       error: { message: 'Invalid content type. image_url is only supported by certain models.' },
@@ -359,20 +431,112 @@ describe('T10 响应错误', () => {
     await expect(optimizer.describeGarment(projectId, 'g1', '')).rejects.toMatchObject({ appError: { code: 'OPTIMIZER_MODEL' } });
   });
 
-  it('模型列表中的纯文本 HTTP 错误保留状态与原因', async () => {
-    respond = (_request, response) => response.writeHead(502).end('local mock gateway error');
+  it('模型列表返回 404 时提示检查服务地址', async () => {
+    respond = (_request, response) => json(response, {
+      error: { code: 'model_not_found', message: 'fixture echo ' + SYNTHETIC_BEARER },
+    }, 404);
     await expect(optimizer.listModels(profile.id)).rejects.toMatchObject({
-      appError: { code: 'OPTIMIZER_HTTP', detail: 'HTTP 502: local mock gateway error' },
+      appError: {
+        code: 'OPTIMIZER_NETWORK',
+        message: expect.stringContaining('接口地址'),
+        recovery: expect.stringContaining('/v1'),
+        detail: 'HTTP 404: fixture echo [已脱敏]',
+      },
+    });
+    expect(requests[0]?.path).toBe('/v1/models');
+  });
+
+  it.each([200, 502])('模型列表返回非 JSON 时提示检查服务地址（HTTP %i）', async (status) => {
+    respond = (_request, response) => response.writeHead(status).end('<html>' + SYNTHETIC_BEARER + '</html>');
+    await expect(optimizer.listModels(profile.id)).rejects.toMatchObject({
+      appError: {
+        code: 'OPTIMIZER_NETWORK',
+        recovery: expect.stringContaining('/v1'),
+        detail: 'HTTP ' + status + ': <html>[已脱敏]</html>',
+      },
     });
   });
 
-  it('拒绝 2xx 非 JSON、无效模型列表和未完成的模型输出', async () => {
-    respond = (_request, response) => response.writeHead(200).end('invalid JSON');
-    await expect(optimizer.test()).rejects.toMatchObject({ appError: { code: 'OPTIMIZER_BAD_OUTPUT', detail: 'invalid JSON' } });
-    respond = (_request, response) => json(response, { data: [{ name: 'missing id' }] });
-    await expect(optimizer.listModels(profile.id)).rejects.toMatchObject({ appError: { code: 'OPTIMIZER_BAD_OUTPUT' } });
-    respond = (_request, response) => json(response, { ...modelOutput('partial'), status: 'incomplete' });
-    await expect(optimizer.test()).rejects.toMatchObject({ appError: { code: 'OPTIMIZER_BAD_OUTPUT' } });
+  it('生成端点返回普通 404 时提示检查服务地址', async () => {
+    profile.baseUrl = origin;
+    respond = (_request, response) => json(response, {
+      error: { type: 'not_found_error', message: 'fixture echo ' + SYNTHETIC_BEARER },
+    }, 404);
+    await expect(optimizer.test()).rejects.toMatchObject({
+      appError: {
+        code: 'OPTIMIZER_NETWORK',
+        recovery: expect.stringContaining('/v1'),
+        detail: 'HTTP 404: fixture echo [已脱敏]',
+      },
+    });
+    expect(requests[0]?.path).toBe('/responses');
+  });
+
+  it('模型列表过滤后为空时提示检查项目权限和模型能力', async () => {
+    respond = (_request, response) => json(response, {
+      data: [{}, { id: 'whisper-1' }, { id: 'omni-moderation-latest' }],
+    });
+    await expect(optimizer.listModels(profile.id)).rejects.toMatchObject({
+      appError: {
+        code: 'OPTIMIZER_MODEL',
+        message: expect.stringContaining('未返回可供提示词优化选择的模型'),
+        recovery: expect.stringContaining('模型访问权限'),
+        detail: null,
+      },
+    });
+  });
+
+  it('模型列表格式失效或回显凭据时返回脱敏的输出错误', async () => {
+    for (const data of [{ id: SYNTHETIC_BEARER }, [{ id: SYNTHETIC_BEARER }]]) {
+      respond = (_request, response) => json(response, { data });
+      await expect(optimizer.listModels(profile.id)).rejects.toMatchObject({
+        appError: {
+          code: 'OPTIMIZER_BAD_OUTPUT',
+          detail: JSON.stringify({ data }).replace(SYNTHETIC_BEARER, '[已脱敏]'),
+        },
+      });
+    }
+  });
+
+  it('连通测试拒绝非 JSON 响应', async () => {
+    respond = (_request, response) => response.writeHead(200).end('invalid JSON ' + SYNTHETIC_BEARER);
+    await expect(optimizer.test()).rejects.toMatchObject({
+      appError: { code: 'OPTIMIZER_BAD_OUTPUT', detail: 'invalid JSON [已脱敏]' },
+    });
+  });
+
+  it.each([
+    [200, { status: 'incomplete', incomplete_details: { reason: 'content_filter' } }],
+    [200, { status: 'incomplete' }],
+    [200, { status: 'failed' }],
+    [200, {}],
+    [201, { status: 'completed' }],
+  ] as const)('连通测试拒绝未达到成功条件的响应（HTTP %i，%j）', async (status, body) => {
+    const payload = { ...body, output: modelOutput(SYNTHETIC_BEARER).output };
+    respond = (_request, response) => json(response, payload, status);
+    await expect(optimizer.test()).rejects.toMatchObject({
+      appError: {
+        code: 'OPTIMIZER_BAD_OUTPUT',
+        detail: JSON.stringify(payload).replace(SYNTHETIC_BEARER, '[已脱敏]'),
+      },
+    });
+  });
+
+  it('看图写描述和润色仍拒绝因输出上限而未完成的响应', async () => {
+    const payload = {
+      ...modelOutput(JSON.stringify({ ...output, description_en: SYNTHETIC_BEARER })),
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+    };
+    respond = (_request, response) => json(response, payload);
+    const expected = {
+      appError: {
+        code: 'OPTIMIZER_BAD_OUTPUT',
+        detail: JSON.stringify(payload).replace(SYNTHETIC_BEARER, '[已脱敏]'),
+      },
+    };
+    await expect(optimizer.refineText(projectId, 'g1', '方领')).rejects.toMatchObject(expected);
+    await expect(optimizer.describeGarment(projectId, 'g1', '方领')).rejects.toMatchObject(expected);
   });
 
   it.each([
