@@ -1,0 +1,58 @@
+
+> garment-studio@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+
+
+> garment-studio@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.0 D:/yunying_project/aicg学习/imagerunning-wt/T1/client
+
+
+ Test Files  2 passed (2)
+      Tests  29 passed (29)
+   Start at  01:34:28
+   Duration  776ms (tests 89%, import 7%, transform 3%, worker 1%)
+
+
+> garment-studio@0.1.0 test:e2e
+> npm run build && playwright test
+
+
+> garment-studio@0.1.0 build
+> electron-vite build
+
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 27 modules transformed.
+rendering chunks...
+out/main/index.js  97.31 kB
+
+✓ built in 20ms
+vite v8.3.8 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  1.53 kB
+
+✓ built in 6ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2113 modules transformed.
+rendering chunks...
+out/renderer/index.html                   0.68 kB
+out/renderer/assets/index-DfQdO41w.css   22.00 kB
+out/renderer/assets/index-rcn74weD.js   695.78 kB
+
+✓ built in 254ms
+
+Running 5 tests using 1 worker
+
+  ok 1 tests\e2e\T0-smoke.spec.ts:14:1 › 演示模式启动：标题、样例任务、素材缩略图与模拟生成 (4.3s)
+  ok 2 tests\e2e\T1-workbench.spec.ts:60:1 › 演示状态、弹窗、错误、快捷键及实际生成 (9.7s)
+  ok 3 tests\e2e\T1-workbench.spec.ts:226:3 › 窗口 1280×800 @ 100% (699ms)
+  ok 4 tests\e2e\T1-workbench.spec.ts:226:3 › 窗口 1487×1058 @ 125% (832ms)
+  ok 5 tests\e2e\T1-workbench.spec.ts:226:3 › 窗口 1487×1058 @ 150% (870ms)
+
+  5 passed (16.9s)
