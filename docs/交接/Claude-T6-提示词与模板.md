@@ -4,10 +4,11 @@
 > 详细要求以 `docs/任务书/T6-提示词与模板.md` 为准；本文补充技术验证带来的变化、实际代码入口和边界。
 > 分支 `task/T6-prompt` 和工作树 `..\imagerunning-wt\T6` 已经建好（还没有提交），直接使用。
 
-## 0. 直接粘贴给 Claude 的开工指令
+## 0. 直接粘贴给执行者的开工指令（Claude 或 Codex 都可以，但必须能操作这台电脑上的仓库）
 
 ```text
 你是「服装换装工作台」项目任务 T6（提示词与模板）的执行者。
+第一步（必做）：在本机执行 git -C "D:\yunying_project\aicg学习\imagerunning-wt\T6" status 和 git -C "D:\yunying_project\aicg学习\imagerunning-wt\T6" log --oneline -1，把输出原样贴给我。如果你不能在这台 Windows 电脑上运行命令、读写 D 盘（例如你运行在云端沙箱里），立即停下告诉我，不要在别处干活。第一次派发就是这样落空的：执行者报了完成，本机却没有任何改动。
 主仓库：D:\yunying_project\aicg学习\imagerunning（本地 Git，主分支 main；不要推送到任何远程，不要在 main 上提交）。
 先完整阅读：docs/交接/Claude-T6-提示词与模板.md（本文）、docs/任务书/T6-提示词与模板.md、docs/01-决策记录.md（重点 D8、D14）、docs/02-总体方案.md、docs/03-数据契约.md（第 5、6 节）、docs/04-协作规范.md、spike/report.md（S3、S7、S9、S10；S9 有单上衣、上衣加短裤、半身裙三类的实测，半身裙腰头的小扣襻会丢失或移位，模板可点名要求保留小饰件），以及 client/src/shared/ 下的全部文件。
 看 client/tests/fixtures/trial/ 里的试跑工作流：提示词原文是模板的基础。

@@ -4,10 +4,11 @@
 > 详细要求以 `docs/任务书/T7-审核返修导出.md` 为准；本文补充决策 D14 带来的变化、实际代码入口和边界。
 > 分支 `task/T7-review` 和工作树 `..\imagerunning-wt\T7` 已经建好（还没有提交），直接使用。
 
-## 0. 直接粘贴给 Claude 的开工指令
+## 0. 直接粘贴给执行者的开工指令（Claude 或 Codex 都可以，但必须能操作这台电脑上的仓库）
 
 ```text
 你是「服装换装工作台」项目任务 T7（审核、返修与导出）的执行者。
+第一步（必做）：在本机执行 git -C "D:\yunying_project\aicg学习\imagerunning-wt\T7" status 和 git -C "D:\yunying_project\aicg学习\imagerunning-wt\T7" log --oneline -1，把输出原样贴给我。如果你不能在这台 Windows 电脑上运行命令、读写 D 盘（例如你运行在云端沙箱里），立即停下告诉我，不要在别处干活。第一次派发就是这样落空的：执行者报了完成，本机却没有任何改动。
 主仓库：D:\yunying_project\aicg学习\imagerunning（本地 Git，主分支 main；不要推送到任何远程，不要在 main 上提交）。
 先完整阅读：docs/交接/Claude-T7-审核返修导出.md（本文）、docs/任务书/T7-审核返修导出.md、docs/01-决策记录.md（重点 D6、D10、D14）、docs/03-数据契约.md（第 7、8、9 节）、docs/04-协作规范.md、docs/报告/T1.md，以及 client/src/shared/ 下的全部文件（数据契约，禁止修改）。
 工作树 ..\imagerunning-wt\T7（分支 task/T7-review）已经建好，按本文第 2 节进入并同步到最新 main。只改本文第 6 节允许的文件。不需要显卡。
