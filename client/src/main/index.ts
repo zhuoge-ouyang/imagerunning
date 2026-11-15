@@ -1,7 +1,8 @@
 /**
  * 主进程入口（T0：素材协议、IPC 与各工作包门面；演示模式使用内存存储与样例任务）
  */
-import { rm } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu } from 'electron';
 import { createRealBackend, type MainBackend } from './backend';
@@ -37,13 +38,43 @@ function reportLoadFailure(target: string, error: unknown): void {
   );
 }
 
+const DEMO_DIR_PREFIX = 'garment-studio-demo-';
+/** 旧版本共用的固定目录名，一并按过期规则清理 */
+const LEGACY_DEMO_DIR = 'garment-studio-demo';
+/** 超过这个时长没有改动的演示目录，视为异常退出遗留 */
+const DEMO_DIR_STALE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** 清理异常退出遗留的演示目录：只动本程序前缀、且超过 3 天未改动的目录，失败只记日志 */
+async function sweepStaleDemoDirs(tempDir: string): Promise<void> {
+  const names = await readdir(tempDir).catch(() => [] as string[]);
+  const now = Date.now();
+  await Promise.all(names.filter((name) => name === LEGACY_DEMO_DIR || name.startsWith(DEMO_DIR_PREFIX)).map(async (name) => {
+    const dir = join(tempDir, name);
+    try {
+      if (now - (await stat(dir)).mtimeMs > DEMO_DIR_STALE_MS) await rm(dir, { recursive: true, force: true });
+    } catch (error) {
+      console.warn('[demo] 清理遗留目录失败：', dir, describeError(error));
+    }
+  }));
+}
+
 /**
  * 演示模式：任务只存在内存里，不读写真实数据目录；样例任务来自 resources/demo。
- * 素材文件写在系统临时目录，每次启动先清掉上次的（单实例锁保证没有别的实例在用）。
+ * 素材文件写在本进程独占的临时目录（mkdtemp），退出时删除。各工作树的 userData 不同、单实例锁互不影响，
+ * 共用固定目录会在并行跑测试时互相清掉对方的素材。
  */
 async function setupDemoMode(): Promise<MainBackend> {
-  const rootDir = join(app.getPath('temp'), 'garment-studio-demo');
-  await rm(rootDir, { recursive: true, force: true });
+  const tempDir = app.getPath('temp');
+  await sweepStaleDemoDirs(tempDir);
+  const rootDir = await mkdtemp(join(tempDir, DEMO_DIR_PREFIX));
+  // will-quit 之后进程很快结束，异步删除来不及完成，所以同步删除；删不掉的由下次启动的清理兜底
+  app.once('will-quit', () => {
+    try {
+      rmSync(rootDir, { recursive: true, force: true });
+    } catch (error) {
+      console.warn('[demo] 删除演示目录失败：', rootDir, describeError(error));
+    }
+  });
   const store: MemoryProjectStore = new MemoryProjectStore([], {
     rootDir,
     onProjectChange: (project) => broadcast('project:changed', { project }),

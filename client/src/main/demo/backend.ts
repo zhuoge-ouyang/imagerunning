@@ -13,9 +13,6 @@ import { makeError, StudioError } from '@shared/errors';
 import type { OptimizerSuggestion } from '@shared/ipc';
 import type {
   Angle,
-  AngleReadiness,
-  Blocker,
-  BlockerCode,
   ConnectionReport,
   Garment,
   GarmentCategory,
@@ -37,14 +34,13 @@ import type {
   Sha256,
   TemplateSummary,
   ViewSlot,
-  Warning,
-  WarningCode,
 } from '@shared/types';
 import { createRealBackend, type MainBackend } from '../backend';
 import { toAppError } from '../ipc/channels';
 import { broadcast } from '../ipc/events';
 import { compilePrompt } from '../prompt/compile';
 import type { MemoryProjectStore } from '../store/memory';
+import { readiness as slotReadiness } from '../store/readiness';
 import { notImplemented } from '../util/notImplemented';
 
 const WORKFLOW_ID = 'fitting.h3@1';
@@ -228,66 +224,19 @@ function buildSpec(project: Project, angle: Angle, candidates: number): JobSpec 
   };
 }
 
-/** 该角度会用到的全部图片（不论是否已确认），用于低清提醒 */
-function angleImages(project: Project, angle: Angle): Array<{ label: string; assetId: Sha256 }> {
-  const images: Array<{ label: string; assetId: Sha256 }> = [];
-  const add = (label: string, slot: ViewSlot): void => {
-    if (slot.assetId && !images.some((image) => image.assetId === slot.assetId)) {
-      images.push({ label, assetId: slot.assetId });
-    }
-  };
-  add(`模特${ANGLE_LABEL[angle]}`, project.model.views[angle]);
-  for (const garment of project.garments) {
-    add(`${garment.name}${ANGLE_LABEL[angle]}`, garment.views[angle]);
-    if (angle !== 'front') add(`${garment.name}正面`, garment.views.front);
+/**
+ * 演示模式的就绪检查：直接用 T2 的槽位检查（与真实模式同一套规则），
+ * 再补上演示队列里尚未写进 project.jobs 的作业。
+ */
+function demoReadiness(project: Project, isActive: (angle: Angle) => boolean): Readiness {
+  const { angles } = slotReadiness(project);
+  for (const angle of ANGLES) {
+    const item = angles[angle];
+    if (!isActive(angle) || item.blockers.some(({ code }) => code === 'JOB_ACTIVE')) continue;
+    item.blockers.push({ code: 'JOB_ACTIVE', angle, garmentId: null, message: `${ANGLE_LABEL[angle]}：已有作业在排队或生成中` });
+    item.ready = false;
   }
-  return images;
-}
-
-function angleReadiness(project: Project, angle: Angle, jobActive: boolean): AngleReadiness {
-  const label = ANGLE_LABEL[angle];
-  const blockers: Blocker[] = [];
-  const warnings: Warning[] = [];
-  const block = (code: BlockerCode, garmentId: GarmentId | null, what: string): void => {
-    blockers.push({ code, angle, garmentId, message: `${label}：${what}` });
-  };
-  const warn = (code: WarningCode, what: string): void => {
-    warnings.push({ code, angle, message: `${label}：${what}` });
-  };
-
-  if (!project.angles[angle].enabled) block('ANGLE_DISABLED', null, '已关闭这个角度的输出');
-  if (jobActive) block('JOB_ACTIVE', null, '已有作业在排队或生成中');
-
-  const model = project.model.views[angle];
-  if (!model.assetId) block('MODEL_VIEW_EMPTY', null, `缺少模特${label}底图`);
-  else if (model.source === 'ai_fill' && !model.fillApproved) block('MODEL_FILL_UNAPPROVED', null, `模特${label} AI 补图待确认`);
-  else if (model.source === 'ai_fill') warn('INFERRED_INPUT', `模特${label}使用 AI 补图，结果会标记「含推断」`);
-
-  for (const garment of project.garments) {
-    const view = garment.views[angle];
-    if (view.source === 'text_only') {
-      if (!view.textDescription.trim()) block('GARMENT_TEXT_EMPTY', garment.id, `${garment.name}的${label}文字描述为空`);
-      else warn('INFERRED_INPUT', `${garment.name}的${label}用文字描述代替，结果会标记「含推断」`);
-    } else if (!view.assetId) {
-      block('GARMENT_VIEW_EMPTY', garment.id, `缺少${garment.name}的${label}图`);
-    } else if (view.source === 'ai_fill' && !view.fillApproved) {
-      block('GARMENT_FILL_UNAPPROVED', garment.id, `${garment.name}的${label} AI 补图待确认`);
-    } else if (view.source === 'ai_fill') {
-      warn('INFERRED_INPUT', `${garment.name}的${label}使用 AI 补图，结果会标记「含推断」`);
-    }
-  }
-
-  const lowRes = angleImages(project, angle).flatMap(({ label: imageLabel, assetId }) => {
-    const asset = project.assets[assetId];
-    return asset && Math.min(asset.width, asset.height) < LIMITS.lowResShortEdge
-      ? [`${imageLabel} ${asset.width}×${asset.height}`]
-      : [];
-  });
-  if (lowRes.length > 0) {
-    warn('LOW_RES_REF', `参考图分辨率偏低（短边低于 ${LIMITS.lowResShortEdge}），细节可能还原不清：${lowRes.join('、')}`);
-  }
-
-  return { angle, ready: blockers.length === 0, blockers, warnings };
+  return { angles, readyAngles: ANGLES.filter((angle) => angles[angle].ready) };
 }
 
 /** 一个作业的进度序列：每个候选 upload → encode → sample 1..N → decode → fetch */
@@ -493,9 +442,7 @@ export function createDemoBackend(store: MemoryProjectStore): MainBackend {
     generation: {
       readiness: async (projectId): Promise<Readiness> => {
         const project = await store.get(projectId);
-        const angles = {} as Record<Angle, AngleReadiness>;
-        for (const angle of ANGLES) angles[angle] = angleReadiness(project, angle, isActive(project.id, angle));
-        return { angles, readyAngles: ANGLES.filter((angle) => angles[angle].ready) };
+        return demoReadiness(project, (angle) => isActive(project.id, angle));
       },
       preview: async (projectId, angle) => {
         const valid = validAngle(angle);

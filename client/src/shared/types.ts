@@ -385,6 +385,22 @@ export interface ProjectSummary {
   progress: Record<Angle, ReviewStatus | 'disabled'>;
 }
 
+/**
+ * 读不出来的任务（project.json 损坏、缺失但留有 .bak/.tmp 等）。
+ * projects.list() 跳过它们、照常返回其他任务；界面用 projects.listDamaged() 单独提示，并可从备份恢复或删除。
+ */
+export interface DamagedProject {
+  id: Id;
+  /** 从 project.json.bak 读到的任务名；备份也读不出时为 null（界面显示 id） */
+  name: string | null;
+  /** 中文原因，例如「project.json 无法解析」「检测到未完成的写入」 */
+  reason: string;
+  /** project.json.bak 存在、能解析且通过校验，可以用 projects.restoreBackup() 恢复 */
+  canRestore: boolean;
+  /** 任务目录或文件的最后修改时间，列表按它倒序 */
+  updatedAt: IsoTime;
+}
+
 /* ------------------------------------------------------------------ */
 /* 就绪检查（生成门槛）                                                 */
 /* ------------------------------------------------------------------ */

@@ -4,14 +4,18 @@
  * 主进程里对任务的所有读写都经过 getStore()。演示模式与各工作包单测使用 MemoryProjectStore（./memory）。
  */
 import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResult } from '@shared/ipc';
-import type { Asset, AssetOrigin, Id, Project, ProjectSummary, Sha256 } from '@shared/types';
+import type { Asset, AssetOrigin, DamagedProject, Id, Project, ProjectSummary, Sha256 } from '@shared/types';
 import { FileProjectStore } from './file';
 
 export { FileProjectStore } from './file';
 
 export interface ProjectStore {
-  /** 任务列表，按更新时间倒序 */
+  /** 任务列表，按更新时间倒序；跳过读不出来的任务，不因单个任务损坏而整体失败 */
   list(): Promise<ProjectSummary[]>;
+  /** 读不出来的任务（契约见 DamagedProject） */
+  listDamaged(): Promise<DamagedProject[]>;
+  /** 用 project.json.bak 恢复损坏的任务（契约见 GarmentStudioApi.projects.restoreBackup） */
+  restoreFromBackup(id: Id): Promise<Project>;
   create(input: CreateProjectInput): Promise<Project>;
   /** 界面打开任务（可做最近打开记录、数据迁移等） */
   open(id: Id): Promise<Project>;

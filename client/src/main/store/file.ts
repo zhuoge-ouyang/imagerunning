@@ -5,8 +5,9 @@ import { ulid } from 'ulid';
 import { LIMITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResult } from '@shared/ipc';
-import type { Asset, AssetOrigin, Id, Project, ProjectSummary, Sha256 } from '@shared/types';
+import type { Asset, AssetOrigin, DamagedProject, Id, Project, ProjectSummary, Sha256 } from '@shared/types';
 import { toAppError } from '../ipc/channels';
+import { notImplemented } from '../util/notImplemented';
 import {
   emptyImportResult, MIME_EXT, pickImageFiles, readClipboardImage, readImageSize, sniffImageMime, toBuffer,
 } from './assets';
@@ -62,6 +63,11 @@ export class FileProjectStore implements ProjectStore {
 
   async list(): Promise<ProjectSummary[]> {
     return this.run(async () => this.listAt(await this.projectsRoot()));
+  }
+
+  /** 契约见 DamagedProject；由 T2 返修实现（同时让 listAt 跳过损坏任务而不是整体报错） */
+  async listDamaged(): Promise<DamagedProject[]> {
+    return notImplemented('projects.listDamaged', 'T2');
   }
 
   async create(input: CreateProjectInput): Promise<Project> {
@@ -250,7 +256,7 @@ export class FileProjectStore implements ProjectStore {
     return this.dirAt(root, id);
   }
 
-  /** 仅供内部恢复工具调用，不自动替换损坏的正式文件。 */
+  /** 界面经 projects.restoreBackup 显式调用；读取时不自动替换损坏的正式文件。 */
   async restoreFromBackup(id: Id): Promise<Project> {
     return this.run(async () => {
       const root = await this.projectsRoot();

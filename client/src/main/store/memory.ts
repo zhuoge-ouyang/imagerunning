@@ -16,6 +16,7 @@ import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResu
 import type {
   Asset,
   AssetOrigin,
+  DamagedProject,
   Id,
   Project,
   ProjectSummary,
@@ -82,6 +83,17 @@ export class MemoryProjectStore implements ProjectStore {
     return [...this.projects.values()]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map((project) => summarizeProject(project));
+  }
+
+  /** 内存里的任务不会损坏 */
+  async listDamaged(): Promise<DamagedProject[]> {
+    return [];
+  }
+
+  /** 内存存储没有备份可恢复 */
+  async restoreFromBackup(id: Id): Promise<Project> {
+    this.mustGet(id);
+    throw new StudioError(makeError('PROJECT_CORRUPT', `任务 ${id} 只保存在内存里，没有可用的备份`));
   }
 
   async create(input: CreateProjectInput): Promise<Project> {

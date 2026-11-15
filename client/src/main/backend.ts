@@ -34,6 +34,8 @@ export function createRealBackend(): MainBackend {
     },
     projects: {
       list: () => getStore().list(),
+      listDamaged: () => getStore().listDamaged(),
+      restoreBackup: (id) => getStore().restoreFromBackup(id),
       create: (input) => getStore().create(input),
       open: (id) => getStore().open(id),
       duplicate: (id, input) => getStore().duplicate(id, input),

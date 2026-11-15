@@ -14,6 +14,7 @@ import type {
   AppSettings,
   Asset,
   ConnectionReport,
+  DamagedProject,
   ExportRecord,
   Facing,
   GarmentId,
@@ -165,12 +166,20 @@ export interface GarmentStudioApi {
     pickDirectory(title: string, defaultPath?: string): Promise<string | null>;
   };
   projects: {
+    /** 按更新时间倒序。单个任务损坏不影响其他任务：损坏的不在这里，见 listDamaged() */
     list(): Promise<ProjectSummary[]>;
+    /** 读不出来的任务，没有时返回空数组。界面在启动时以及恢复、删除之后调用 */
+    listDamaged(): Promise<DamagedProject[]>;
+    /**
+     * 用 project.json.bak 恢复损坏的任务：先校验备份，再把损坏文件改名保留现场，然后原子替换。
+     * 成功后广播 projects:listChanged 与 project:changed；没有可用备份时报 PROJECT_CORRUPT。
+     */
+    restoreBackup(id: Id): Promise<Project>;
     create(input: CreateProjectInput): Promise<Project>;
     open(id: Id): Promise<Project>;
     duplicate(id: Id, input: DuplicateProjectInput): Promise<Project>;
     rename(id: Id, name: string): Promise<Project>;
-    /** 移到系统回收站 */
+    /** 移到系统回收站；对损坏的任务同样有效 */
     remove(id: Id): Promise<void>;
   };
   edit: {
@@ -254,6 +263,8 @@ export const IPC = {
   settingsSetOptimizerKey: 'studio:settings.setOptimizerKey',
   settingsPickDirectory: 'studio:settings.pickDirectory',
   projectsList: 'studio:projects.list',
+  projectsListDamaged: 'studio:projects.listDamaged',
+  projectsRestoreBackup: 'studio:projects.restoreBackup',
   projectsCreate: 'studio:projects.create',
   projectsOpen: 'studio:projects.open',
   projectsDuplicate: 'studio:projects.duplicate',
