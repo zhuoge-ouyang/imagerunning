@@ -7,6 +7,7 @@ import type { ImportResult } from '@shared/ipc';
 import type { Asset, AssetOrigin, ImageMime, Project } from '@shared/types';
 import { toAppError } from '../ipc/channels';
 import { missing, projectIo, renameWithRetry } from './persistence';
+import { referenceResolutionWarning } from './readiness';
 import { ASSET_ID_PATTERN, describe, invalidCommand } from './validation';
 
 const MIME_EXT: Record<ImageMime, string> = {
@@ -100,12 +101,8 @@ export async function copyAssetFiles(source: string, destination: string, assets
 function appendAsset(result: ImportResult, asset: Asset, label: string): void {
   if (result.assets.some(({ id }) => id === asset.id)) return;
   result.assets.push(asset);
-  if (Math.min(asset.width, asset.height) < LIMITS.lowResShortEdge) {
-    result.warnings.push({
-      code: 'LOW_RES_REF', angle: null,
-      message: `${label}短边低于 ${LIMITS.lowResShortEdge} 像素。`,
-    });
-  }
+  const message = referenceResolutionWarning(asset, label, 'unassigned');
+  if (message) result.warnings.push({ code: 'LOW_RES_REF', angle: null, message });
 }
 
 export async function storeAsset(project: Project, dir: string, input: unknown, origin: AssetOrigin, label: string) {

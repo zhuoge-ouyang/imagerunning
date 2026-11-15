@@ -1,0 +1,41 @@
+T6b 本机验证摘录
+日期 2026-11-15
+工作树 D:\yunying_project\aicg学习\imagerunning-wt\T6b
+
+开工 git -C "D:\yunying_project\aicg学习\imagerunning" log --oneline -1
+bbf410d 总控: 决策 D17（采纳 P0-3：默认出片 3:4 1344×1792、描述分节、服装参考清晰度）；T10c 交接并入分节输出；新增 T6b 交接
+
+基线 bbf410d
+npm ci --offline --no-audit --no-fund
+added 376 packages in 10s
+npm run setup:electron
+@electron/get:index Cache hit
+npm run typecheck  exit 0
+npm test
+ Test Files  16 passed | 1 skipped (17)
+      Tests  221 passed | 1 skipped (222)
+npm run test:e2e
+  2 skipped
+  17 passed (1.5m)
+
+git rebase main
+Successfully rebased and updated refs/heads/task/T6b-quality-guide.
+395e0de 总控: 决策 D18（更正 D17 ⑥：默认继续 1344×1792，模特底图比例提醒现在做）；T6b 交接新增第 3.5 节；记录旧工作树清理
+
+修改后 395e0de 基线
+npm run typecheck  exit 0
+npm test
+ Test Files  17 passed | 1 skipped (18)
+      Tests  235 passed | 1 skipped (236)
+npm run test:e2e
+Running 20 tests using 1 worker
+  2 skipped
+  18 passed (1.6m)
+
+UPDATE_EVIDENCE=1 npm exec --offline -- playwright test T6b-quality.spec.ts
+Running 1 test using 1 worker
+  ok 1 tests\e2e\T6b-quality.spec.ts:29:1 › 真实模式的描述、出片尺寸、参考清晰度与底图比例提醒 (4.9s)
+  1 passed (5.3s)
+
+全量界面检查使用 T6b 工作树独占的临时开发配置，关闭启动显存扫描和自动启动 ComfyUI。
+单测跳过 1 个真实显卡探针，端到端检查跳过 2 个真实 ComfyUI 用例。

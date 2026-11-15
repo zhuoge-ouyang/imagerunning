@@ -42,7 +42,7 @@ describe('T2 槽位就绪检查', () => {
   it.each(['top', 'top+pants'] as const)('%s 的素材齐备时按角度顺序就绪', (outfitType) => {
     const ready = readiness(readyProject(outfitType));
     expect(ready.readyAngles).toEqual(ANGLES);
-    expect(ready.angles.side.warnings).toEqual([]);
+    expect(ready.angles.side.warnings.map(({ code }) => code)).toEqual(['ASPECT_MISMATCH']);
   });
 
   const cases: Array<[string, Angle, (project: Project) => void, BlockerCode[]]> = [
@@ -100,8 +100,8 @@ describe('T2 槽位就绪检查', () => {
     const result = readiness(project);
     expect(result.readyAngles).toEqual(ANGLES);
     expect(result.angles.side.warnings.map(({ code }) => code))
-      .toEqual(['LOW_RES_REF', 'INFERRED_INPUT', 'MIRROR_ASYMMETRIC']);
-    expect(result.angles.back.warnings.map(({ code }) => code)).toEqual(['LOW_RES_REF']);
-    expect(result.angles.front.warnings.map(({ code }) => code)).toEqual(['MIRROR_ASYMMETRIC']);
+      .toEqual(['LOW_RES_REF', 'INFERRED_INPUT', 'MIRROR_ASYMMETRIC', 'ASPECT_MISMATCH']);
+    expect(result.angles.back.warnings.map(({ code }) => code)).toEqual(['LOW_RES_REF', 'ASPECT_MISMATCH']);
+    expect(result.angles.front.warnings.map(({ code }) => code)).toEqual(['MIRROR_ASYMMETRIC', 'ASPECT_MISMATCH']);
   });
 });

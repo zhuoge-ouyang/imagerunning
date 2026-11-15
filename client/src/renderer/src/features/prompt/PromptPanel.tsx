@@ -5,6 +5,7 @@ import type { Angle, GarmentId, Project } from '@shared/types';
 import { Button } from '../../components/controls';
 import { reportFailure } from '../../state/workbench';
 import type { OptimizerAction } from '../optimizer/GarmentOptimizer';
+import { GarmentDescriptionGuide } from './GarmentDescriptionGuide';
 import { OutputSettingsDialog } from './OutputSettingsDialog';
 import { FinalPromptDialog } from './PromptPreview';
 import { TemplateDialog } from './TemplateDialog';
@@ -58,6 +59,7 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
   function editorField(field: PromptField, label: string, saved: string, garment = false) {
     const fieldId = id + '-field-' + field;
     const text = editor.drafts[project.id]?.[field]?.value ?? saved;
+    const category = project.garments.find(({ id }) => id === field)?.category;
     return <div key={field} className={styles.editField}>
       <div className={styles.fieldHeading}>
         <label htmlFor={fieldId}>{label}</label>
@@ -71,6 +73,7 @@ export function PromptPanel({ project, angle, editor, tab, height, onTab, onResi
         onChange={(event) => editor.change(project.id, field, saved, event.currentTarget.value,
           (event.nativeEvent as InputEvent).isComposing)}
         onCompositionEnd={(event) => editor.change(project.id, field, saved, event.currentTarget.value)} />
+      {category && <GarmentDescriptionGuide id={fieldId + '-guide'} category={category} value={text} />}
     </div>;
   }
 
