@@ -1,32 +1,11 @@
 import sharp from 'sharp';
-import { ANGLES, ANGLE_LABEL, LIMITS } from '@shared/constants';
+import { LIMITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
-import type { Garment, Id, Sha256 } from '@shared/types';
+import type { Id } from '@shared/types';
 import type { ProjectStore } from '../store';
 import type { OptimizerImage } from './adapters';
 
-interface ImageReference {
-  assetId: Sha256;
-  label: string;
-  mirrored: boolean;
-}
-
-export function garmentImageReferences(garment: Garment): ImageReference[] {
-  const images: ImageReference[] = [];
-  for (const angle of ANGLES) {
-    const view = garment.views[angle];
-    if (view.assetId && (view.source === 'original' || (view.source === 'ai_fill' && view.fillApproved))) {
-      images.push({ assetId: view.assetId, label: ANGLE_LABEL[angle], mirrored: view.mirrored });
-    }
-  }
-  for (const { assetId, label, mirrored } of garment.aux) {
-    images.push({ assetId, label: label.trim() ? '辅助参考：' + label : '辅助参考', mirrored });
-  }
-  for (const { assetId, label } of garment.details) {
-    images.push({ assetId, label: label.trim() ? '特写：' + label : '特写', mirrored: false });
-  }
-  return images;
-}
+import type { ImageReference } from './references';
 
 export async function prepareImages(
   store: ProjectStore,

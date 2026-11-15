@@ -2,13 +2,14 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Download, Plus } from 'lucide-react';
 import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
-import type { DeepPartial, EditCommand, OptimizerSuggestion } from '@shared/ipc';
+import type { DeepPartial, EditCommand } from '@shared/ipc';
 import type { Angle, AppSettings, DamagedProject, GpuScan, Id, OutfitType, Project } from '@shared/types';
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
 import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
 import { GpuDialog } from '../features/connection/GpuDialog';
 import { waitingCount } from '../features/connection/generationStatus';
 import { SettingsDialog } from '../features/connection/SettingsDialog';
+import { readyOptimizerProfile, useGarmentOptimizer } from '../features/optimizer/GarmentOptimizer';
 import { PromptPanel, type PromptTab } from '../features/prompt/PromptPanel';
 import { usePromptEdits } from '../features/prompt/usePromptEdits';
 import { Comparison } from '../features/review/Comparison';
@@ -23,14 +24,12 @@ import { activateProject, connectWorkbench, openProject, refreshDamagedProjects,
 import { DemoPreview, type DemoScene } from './DemoPreview';
 import { ProjectDialog } from './ProjectDialog';
 import { useProjectSpecs } from './useProjectSpecs';
-import dialogs from './dialogs.module.css';
 
 type Modal =
   | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' | 'export' }
   | { type: 'repair' | 'history'; angle: Angle }
   | { type: 'confirm'; title: string; description: string; action: string; run: () => void }
-  | { type: 'image'; src: string; label: string }
-  | { type: 'optimizer'; suggestion: OptimizerSuggestion };
+  | { type: 'image'; src: string; label: string };
 
 function previewApproved(project: Project): Project {
   // This presentation-only scene reuses the seeded pictures. It does not write approval or results.
@@ -60,6 +59,7 @@ export function Workbench() {
   const [commonTab, setCommonTab] = useState(false);
   const [promptHeight, setPromptHeight] = useState(174);
   const promptEditor = usePromptEdits();
+  const optimizer = useGarmentOptimizer(promptEditor);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const blockerId = useId();
@@ -99,7 +99,7 @@ export function Workbench() {
 
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
-      if (modal || gpuScan || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
+      if (modal || gpuScan || optimizer.dialog || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
           event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], [role="separator"]')) return;
       const key = event.key.toLowerCase();
       if (opened && !busy && (key === 'a' || key === 'r')) {
@@ -197,20 +197,6 @@ export function Workbench() {
     } else submit(target);
   }
 
-
-  function optimize() {
-    const garment = opened?.garments[0];
-    if (!opened || !garment) return;
-    if (!demo) { unavailable('AI 优化', 'T10'); return; }
-    void run('AI 优化失败', async () => {
-      const suggestion = await window.api.optimizer.describeGarment(opened.id, garment.id, '');
-      open({ type: 'optimizer', suggestion });
-    });
-  }
-
-  function unavailable(title: string, task: string) {
-    reportFailure(title, new StudioError(makeError('NOT_IMPLEMENTED', `由 ${task} 接入。`)));
-  }
 
   function checkConnection() {
     void run('测试连接失败', async () => {
@@ -350,10 +336,6 @@ export function Workbench() {
         ? { settings: { ...settings, export: { ...settings.export, lastDir: dir } } } : {})} />;
   } else if (modal?.type === 'image') {
     overlay = <Dialog title={modal.label} close={close}><ReferenceInspection src={modal.src} label={modal.label} /></Dialog>;
-  } else if (modal?.type === 'optimizer') {
-    overlay = <Dialog title="AI 优化建议" close={close}>
-      <p>{modal.suggestion.summaryZh}</p><pre className={dialogs.finalText}>{modal.suggestion.text}</pre>
-    </Dialog>;
   }
 
   return <div className={styles.shell}>
@@ -402,7 +384,9 @@ export function Workbench() {
         </div>
         <PromptPanel key={project.id} project={project} angle={angle} editor={promptEditor}
           tab={commonTab ? 'common' : angle} height={promptHeight} onTab={selectTab}
-          onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))} onOptimize={optimize} />
+          onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))}
+          canOptimize={!opening && !busy && !!readyOptimizerProfile(settings?.optimizer)}
+          onOptimize={(action, garmentId, text) => optimizer.start(action, project.id, garmentId, text)} />
         <div className={styles.bottom}>
           {waitingCount(queue, project.id) > 0 && <span role="status">等待 ComfyUI 恢复</span>}
           {actualDemoJob && <span data-testid="gen-status" className={styles.srOnly} role="status">
@@ -430,6 +414,6 @@ export function Workbench() {
       {failure && !gpuScan && !modal && <ErrorNotice {...failure} onClose={dismissFailure} />}
       {notice && <Toast onClose={() => setNotice('')}>{notice}</Toast>}
     </div>}
-    {overlay}
+    {overlay ?? optimizer.dialog}
   </div>;
 }

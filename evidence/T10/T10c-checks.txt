@@ -1,0 +1,21 @@
+T10c 本机实际运行结果
+
+npm ci --offline --no-audit --no-fund
+added 376 packages
+
+npm run setup:electron
+通过，使用本机 Electron 45.3.2 ZIP 缓存
+
+基线
+npm run typecheck  通过
+npm test           221 passed | 1 skipped
+npm run test:e2e   17 passed | 2 skipped
+
+T10c
+npm run typecheck  通过
+npm test           225 passed | 1 skipped
+npm run test:e2e   18 passed | 2 skipped
+UPDATE_EVIDENCE=1 npm run test:e2e -- T10-ui.spec.ts
+1 passed (6.8s)
+
+T10c Electron 用回环假服务和合成材料测试。

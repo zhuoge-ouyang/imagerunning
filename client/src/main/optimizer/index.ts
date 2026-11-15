@@ -8,9 +8,10 @@ import type { GarmentId, Id } from '@shared/types';
 import { getOptimizerKey, getSettings } from '../settings';
 import { getStore } from '../store';
 import { getAdapter, type AdapterContext, type OptimizerAdapter, type OptimizerImage } from './adapters';
-import { garmentImageReferences, prepareImages } from './images';
+import { prepareImages } from './images';
 import { withOptimizerFetch } from './network';
-import { DESCRIBE_SYSTEM, GARMENT_SCHEMA, parseSuggestion, REFINE_SYSTEM } from './prompts';
+import { GARMENT_SCHEMA, garmentInstructions, parseSuggestion } from './prompts';
+import { garmentImageReferences } from './references';
 
 async function selectProfile(profileId: Id | undefined, needsModel: boolean) {
   const { optimizer } = await getSettings();
@@ -116,7 +117,7 @@ export async function describeGarment(projectId: Id, garmentId: GarmentId, hint:
   }
   const images = await prepareImages(store, projectId, references, selection.optimizer.maxImageEdge);
   const userText = '服装品类：' + GARMENT_CATEGORY_LABEL[garment.category] + (hint.trim() ? '\n用户要点：\n' + hint : '');
-  return generate(selection, DESCRIBE_SYSTEM, userText, images, started);
+  return generate(selection, garmentInstructions(garment.category, 'describe'), userText, images, started);
 }
 
 export async function refineText(projectId: Id, garmentId: GarmentId, text: string): Promise<OptimizerSuggestion> {
@@ -130,5 +131,5 @@ export async function refineText(projectId: Id, garmentId: GarmentId, text: stri
   }
   const { garment } = await loadGarment(projectId, garmentId);
   const userText = '服装品类：' + GARMENT_CATEGORY_LABEL[garment.category] + '\n用户原文：\n' + text;
-  return generate(selection, REFINE_SYSTEM, userText, [], started);
+  return generate(selection, garmentInstructions(garment.category, 'refine'), userText, [], started);
 }

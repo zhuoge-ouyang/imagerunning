@@ -1,4 +1,5 @@
 .optimizer, .profileEditor { display: grid; gap: var(--space-3); }
+.optimizer { min-width: 0; margin: 0; padding: 0; border: 0; }
 .profiles { display: grid; min-width: 0; gap: var(--space-2); margin: 0; border: 1px solid var(--border); border-radius: var(--radius); }
 .profiles legend { font-weight: 650; }
 .profiles > div:last-child { justify-self: start; }
@@ -9,3 +10,8 @@
 .inlineField { flex: 1 1 245px; display: grid; grid-template-columns: 95px minmax(0, 1fr); align-items: center; gap: var(--space-3); }
 .inlineField input, .inlineField select { min-height: 44px; width: 100%; padding-block: 6px; }
 .note { padding-left: 2px; color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.suggestion { display: grid; gap: var(--space-3); }
+.suggestion label { display: grid; gap: var(--space-2); font-weight: 650; }
+.suggestion textarea { width: 100%; padding: var(--space-3); resize: vertical; font-weight: normal; }
+.suggestion h3 { margin: 0 0 var(--space-2); }
+.summary { white-space: pre-wrap; overflow-wrap: anywhere; }
