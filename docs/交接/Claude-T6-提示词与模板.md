@@ -9,7 +9,7 @@
 ```text
 你是「服装换装工作台」项目任务 T6（提示词与模板）的执行者。
 主仓库：D:\yunying_project\aicg学习\imagerunning（本地 Git，主分支 main；不要推送到任何远程，不要在 main 上提交）。
-先完整阅读：docs/交接/Claude-T6-提示词与模板.md（本文）、docs/任务书/T6-提示词与模板.md、docs/01-决策记录.md（重点 D8、D14）、docs/02-总体方案.md、docs/03-数据契约.md（第 5、6 节）、docs/04-协作规范.md、spike/report.md（S3、S7、S10），以及 client/src/shared/ 下的全部文件。
+先完整阅读：docs/交接/Claude-T6-提示词与模板.md（本文）、docs/任务书/T6-提示词与模板.md、docs/01-决策记录.md（重点 D8、D14）、docs/02-总体方案.md、docs/03-数据契约.md（第 5、6 节）、docs/04-协作规范.md、spike/report.md（S3、S7、S9、S10；S9 有单上衣、上衣加短裤、半身裙三类的实测，半身裙腰头的小扣襻会丢失或移位，模板可点名要求保留小饰件），以及 client/src/shared/ 下的全部文件。
 看 client/tests/fixtures/trial/ 里的试跑工作流：提示词原文是模板的基础。
 按本文第 2 节建立工作树 ..\imagerunning-wt\T6（分支 task/T6-prompt）。只改本文第 6 节允许的文件。不需要显卡。
 完成后写 docs/报告/T6.md，证据放 evidence/T6/，提交到你的分支，然后告诉我「T6 已完成」。
