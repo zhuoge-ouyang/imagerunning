@@ -44,9 +44,8 @@ const fileStore = new FileProjectStore();
 let current: ProjectStore = fileStore;
 
 if (process.versions.electron) {
-  void Promise.all([import('electron'), import('../paths')]).then(([{ app, dialog }, { isDemo }]) => {
-    if (!isDemo()) fileStore.registerQuitHandler(app, dialog);
-  }).catch((err: unknown) => console.error('[file-store] 注册退出刷盘失败：', err));
+  void import('./electronStore').then(({ configureElectronStore }) => configureElectronStore(fileStore))
+    .catch((err: unknown) => console.error('[file-store] 初始化失败：', err));
 }
 
 export function getStore(): ProjectStore {

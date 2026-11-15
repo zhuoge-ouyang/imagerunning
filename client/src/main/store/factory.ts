@@ -2,7 +2,8 @@
  * 任务数据的纯函数工具（不依赖 electron，便于单测）：新建空任务、生成列表摘要
  */
 import { ANGLES, EMPTY_CHECKLIST, GARMENT_CATEGORY_LABEL, LIMITS, OUTFIT_LAYOUT, emptySlot } from '@shared/constants';
-import type { CreateProjectInput } from '@shared/ipc';
+import { makeError, StudioError } from '@shared/errors';
+import type { CreateProjectInput, DuplicateProjectInput } from '@shared/ipc';
 import {
   CONTRACT_VERSION,
   type Angle,
@@ -17,9 +18,10 @@ import {
   type Sha256,
   type ViewSlot,
 } from '@shared/types';
+import { invalidCommand, validName } from './validation';
 
 /** 复制时仅保留模特及服装引用的素材。 */
-export function referencedAssets(project: Project): Set<Sha256> {
+function referencedAssets(project: Project): Set<Sha256> {
   const ids = new Set<Sha256>();
   for (const subject of [project.model, ...project.garments]) {
     for (const angle of ANGLES) {
@@ -31,6 +33,27 @@ export function referencedAssets(project: Project): Set<Sha256> {
     for (const reference of [...garment.aux, ...garment.details]) ids.add(reference.assetId);
   }
   return ids;
+}
+
+/** 保留内容与素材一同复制，清除指向源任务结果的链接。 */
+export function createProjectCopy(source: Project, input: DuplicateProjectInput, id: Id, now: IsoTime): Project {
+  const keep = input?.keep;
+  if (!Array.isArray(keep) || !keep.every((key) => ['model', 'garments', 'prompt', 'output'].includes(key))) {
+    throw invalidCommand('keep 必须列出要保留的模特、服装、提示词或出片设置');
+  }
+  const copy = createEmptyProject({ name: validName(input.name), outfitType: source.outfitType }, id, now);
+  for (const key of keep) Object.assign(copy, { [key]: structuredClone(source[key]) });
+  for (const subject of [copy.model, ...copy.garments]) {
+    for (const slot of Object.values(subject.views)) slot.fillResultId = null;
+  }
+  for (const assetId of referencedAssets(copy)) {
+    const asset = source.assets[assetId];
+    if (!asset) {
+      throw new StudioError(makeError('PROJECT_CORRUPT', `任务 ${source.id} 引用了不存在的素材 ${assetId}`));
+    }
+    copy.assets[assetId] = structuredClone(asset);
+  }
+  return copy;
 }
 
 /** 新任务的默认种子 */
