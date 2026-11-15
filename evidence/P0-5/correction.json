@@ -1,93 +1,82 @@
 {
-  "rule": "参考图背景视为纯白 #FFFFFF，按背景各通道线性值做增益后取服装代表色",
+  "version": 2,
+  "rule": "背景换成纯白，衣服不提亮。A：衣服像素不动；B：按背景去掉环境色偏，亮度不变。目标色取衣服受光平整处的代表色。",
+  "mode": "asShot",
   "reference": {
     "background": "#D4CBBF",
-    "asShot": {
+    "A_asShot": {
       "hex": "#CAAEB9",
       "L": 73.8,
       "C": 12.1,
       "h": -9
     },
-    "target": {
-      "hex": "#D8BED8",
-      "L": 80,
-      "C": 16.5,
+    "B_neutral": {
+      "hex": "#AF9CAF",
+      "L": 66.4,
+      "C": 12.9,
       "h": -35
+    },
+    "clippedPercent": {
+      "original": 0.59,
+      "A": 0.59,
+      "B": 0.02
     }
   },
   "outputs": {
     "front-fit-1": {
-      "targetInScene": {
-        "hex": "#CDB2CF",
-        "L": 75.6,
-        "C": 19,
-        "h": -37
-      },
       "before": {
         "hex": "#D9AEBD",
         "L": 75.3,
         "C": 18.1,
         "h": -5,
-        "dE": 10.2,
-        "dEWhiteBalanced": 10.8
+        "dE": 6.2,
+        "clippedPercent": 0.94
       },
       "after": {
-        "hex": "#CDB1CF",
-        "L": 75.4,
-        "C": 19.2,
-        "h": -37,
-        "dE": 0.3,
-        "dEWhiteBalanced": 0.6
+        "hex": "#CAAEB9",
+        "L": 73.8,
+        "C": 12.1,
+        "h": -9,
+        "dE": 0,
+        "clippedPercent": 0.34
       },
-      "maskPixels": 279353
+      "maskPixels": 279737
     },
     "front-fit-2": {
-      "targetInScene": {
-        "hex": "#CDB2CF",
-        "L": 75.6,
-        "C": 19,
-        "h": -37
-      },
       "before": {
         "hex": "#DDACBE",
         "L": 75.2,
         "C": 20.8,
         "h": -6,
-        "dE": 10.7,
-        "dEWhiteBalanced": 11.4
+        "dE": 8.8,
+        "clippedPercent": 1.01
       },
       "after": {
-        "hex": "#CCB1CF",
-        "L": 75.3,
-        "C": 19,
-        "h": -38,
-        "dE": 0.3,
-        "dEWhiteBalanced": 2.1
+        "hex": "#CAAEB9",
+        "L": 73.8,
+        "C": 12.1,
+        "h": -9,
+        "dE": 0,
+        "clippedPercent": 0.33
       },
-      "maskPixels": 293204
+      "maskPixels": 293753
     },
     "front-split-2": {
-      "targetInScene": {
-        "hex": "#CDB2CF",
-        "L": 75.6,
-        "C": 19,
-        "h": -37
-      },
       "before": {
         "hex": "#DDA6B5",
         "L": 73.5,
         "C": 22.5,
         "h": 1,
-        "dE": 13.9,
-        "dEWhiteBalanced": 15
+        "dE": 10.7,
+        "clippedPercent": 1.39
       },
       "after": {
-        "hex": "#CDB1CF",
-        "L": 75.4,
-        "C": 19.2,
-        "h": -37,
-        "dE": 0.3,
-        "dEWhiteBalanced": 1
+        "hex": "#CAAEB9",
+        "L": 73.8,
+        "C": 12.1,
+        "h": -9,
+        "dE": 0,
+        "clippedPercent": 0.55
       },
       "maskPixels": 299679
     }

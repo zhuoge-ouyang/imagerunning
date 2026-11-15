@@ -67,8 +67,95 @@ export function garmentColor(im, box, gain = [1, 1, 1], base = null) {
   return { lin, lab: linToLab(lin), n: keep.filter(Boolean).length }
 }
 
-/** 以背景为纯白：背景各通道线性值的倒数即增益（背景 → #FFFFFF）。 */
+/**
+ * 背景增益。gain：背景 → 纯白 #FFFFFF，会整体提亮（P0-5 用户判定过曝、不像，不再用作目标色）；
+ * neutralGain：只去掉背景的偏色，亮度不变。
+ */
 export function whiteGain(im, regions) {
   const bg = regions.map((r) => regionMean(im, r)).reduce((a, b) => a.map((v, i) => v + b[i] / regions.length), [0, 0, 0])
-  return { bg, gain: bg.map((v) => 1 / v) }
+  // 只压低偏多的通道、不抬高任何通道（最大增益为 1），所以不会产生新的过曝
+  const n = bg.map((v) => 1 / v); const top = Math.max(...n)
+  return { bg, gain: bg.map((v) => 1 / v), neutralGain: n.map((v) => v / top) }
+}
+
+export const rawToSharp = (data, w, h, ch = 3) => sharp(data, { raw: { width: w, height: h, channels: ch } })
+
+/** 只保留主体：4 连通标记，面积不到最大块 2% 的零散块去掉。 */
+export function keepMainComponents(m, w, h) {
+  const label = new Int32Array(w * h); const areas = [0]; const stack = []
+  for (let s = 0; s < w * h; s++) {
+    if (!m[s] || label[s]) continue
+    const id = areas.length; let area = 0
+    label[s] = id; stack.push(s)
+    while (stack.length) {
+      const i = stack.pop(); area++
+      const x = i % w
+      for (const j of [i - w, i + w, x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1]) {
+        if (j >= 0 && j < w * h && m[j] && !label[j]) { label[j] = id; stack.push(j) }
+      }
+    }
+    areas.push(area)
+  }
+  const max = areas.reduce((a, b) => Math.max(a, b), 0)
+  return Buffer.from(label.map((id) => (id && areas[id] >= max * 0.02 ? 255 : 0)))
+}
+
+/** 填洞：从图像边缘出发连不到的非区域像素（被服装包住的高光、缝隙）并入区域。 */
+export function fillHoles(m, w, h) {
+  const seen = new Uint8Array(w * h); const stack = []
+  const push = (i) => { if (!m[i] && !seen[i]) { seen[i] = 1; stack.push(i) } }
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x) }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1) }
+  while (stack.length) {
+    const i = stack.pop(); const x = i % w
+    if (i >= w) push(i - w)
+    if (i < w * (h - 1)) push(i + w)
+    if (x > 0) push(i - 1)
+    if (x < w - 1) push(i + 1)
+  }
+  return Buffer.from(m.map((v, i) => (v || !seen[i] ? 255 : 0)))
+}
+
+/** 区域清理：模糊去噪 → 阈值 → 开运算（去掉贴边细条）→ 只留主体 → 填洞。radius 按图像尺寸给。 */
+export async function cleanMask(mask, w, h, radius = 4) {
+  let m = await rawToSharp(mask, w, h, 1).blur(radius).extractChannel(0).raw().toBuffer()
+  m = Buffer.from(m.map((v) => (v > 110 ? 255 : 0)))
+  const r2 = Math.max(1, radius * 0.75)
+  const erode = await rawToSharp(m, w, h, 1).blur(r2).extractChannel(0).raw().toBuffer()
+  const eroded = Buffer.from(erode.map((v) => (v > 245 ? 255 : 0)))
+  const dilate = await rawToSharp(eroded, w, h, 1).blur(r2).extractChannel(0).raw().toBuffer()
+  m = Buffer.from(dilate.map((v, i) => (v > 10 && m[i] ? 255 : 0)))
+  return fillHoles(keepMainComponents(m, w, h), w, h)
+}
+
+/** 参考图（没有底图可比）的服装区域：按颜色判定后清理。 */
+export async function referenceMask(im, radius = 2) {
+  // 参考图的亮面（缎面反光）彩度很低，阈值放宽到 2.5；米色墙色相约 84°，不在范围内
+  const isRef = (p) => { const { L, C, h } = lch(linToLab(p)); return C >= 2.5 && h >= -60 && h <= 45 && L >= 25 && L <= 98 }
+  const mask = Buffer.alloc(im.w * im.h)
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) if (isRef(px(im, x, y))) mask[y * im.w + x] = 255
+  return cleanMask(mask, im.w, im.h, radius)
+}
+
+/** 背景换成纯白：区域内像素按 gain 处理（传 [1,1,1] 即保持原样），区域外一律 #FFFFFF，边缘羽化 1 像素。 */
+export async function whiteBackground(im, m, gain = [1, 1, 1]) {
+  const wgt = await rawToSharp(m, im.w, im.h, 1).blur(1).extractChannel(0).raw().toBuffer()
+  const out = Buffer.alloc(im.w * im.h * 3)
+  for (let i = 0; i < im.w * im.h; i++) {
+    const x = i % im.w, y = (i - x) / im.w
+    const p = px(im, x, y); const a = wgt[i] / 255
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = toSrgb(a * p[c] * gain[c] + (1 - a))
+  }
+  return out
+}
+
+/** 区域内接近过曝的像素占比（任一通道 ≥ 250），用来确认校色没有把亮面推过曝。 */
+export function clippedRatio(data, m, ch = 3) {
+  let n = 0, c = 0
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i]) continue
+    n++
+    if (data[i * ch] >= 250 || data[i * ch + 1] >= 250 || data[i * ch + 2] >= 250) c++
+  }
+  return n ? +(c / n * 100).toFixed(2) : 0
 }
