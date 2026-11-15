@@ -1,0 +1,88 @@
+{
+  "reference": {
+    "background": {
+      "hex": "#D4CBBF",
+      "L": 82.1,
+      "C": 7.3,
+      "h": 84
+    },
+    "asShot": {
+      "hex": "#CAAEB9",
+      "L": 73.8,
+      "C": 12.1,
+      "h": -9
+    },
+    "targetBackgroundAsWhite": {
+      "hex": "#D8BED8",
+      "L": 80,
+      "C": 16.5,
+      "h": -35
+    }
+  },
+  "outputs": {
+    "front-1": {
+      "hex": "#DAA9B3",
+      "L": 73.9,
+      "C": 19.5,
+      "h": 5,
+      "dEToTarget": 14,
+      "dEToAsShot": 8.3
+    },
+    "front-2": {
+      "hex": "#DCA5B3",
+      "L": 73.1,
+      "C": 22.4,
+      "h": 2,
+      "dEToTarget": 14.7,
+      "dEToAsShot": 10.7
+    },
+    "front-split-1": {
+      "hex": "#DBACB6",
+      "L": 74.8,
+      "C": 18.7,
+      "h": 4,
+      "dEToTarget": 14.1,
+      "dEToAsShot": 7.6
+    },
+    "front-split-2": {
+      "hex": "#DDA6B5",
+      "L": 73.5,
+      "C": 22.5,
+      "h": 1,
+      "dEToTarget": 15,
+      "dEToAsShot": 10.7
+    },
+    "front-fit-1": {
+      "hex": "#D9AEBD",
+      "L": 75.3,
+      "C": 18.1,
+      "h": -5,
+      "dEToTarget": 10.8,
+      "dEToAsShot": 6.2
+    },
+    "front-fit-2": {
+      "hex": "#DDACBE",
+      "L": 75.2,
+      "C": 20.8,
+      "h": -6,
+      "dEToTarget": 11.4,
+      "dEToAsShot": 8.8
+    },
+    "front-fit-rule-1": {
+      "hex": "#DAAEBD",
+      "L": 75.4,
+      "C": 18.4,
+      "h": -5,
+      "dEToTarget": 11.2,
+      "dEToAsShot": 6.6
+    },
+    "front-fit-rule-2": {
+      "hex": "#DCABBD",
+      "L": 74.8,
+      "C": 20.8,
+      "h": -6,
+      "dEToTarget": 11.3,
+      "dEToAsShot": 8.8
+    }
+  }
+}
