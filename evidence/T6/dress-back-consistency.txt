@@ -1,0 +1,17 @@
+Edit <Picture 1> in place as a realistic e-commerce fitting photograph.
+Use the exact same subject from <Picture 1>, including the face, hair, body proportions, stance, hands, and camera angle. Keep the original shoes, foot positions, and full-body head-to-toe framing.
+Original clothing in <Picture 1>: white tank top and black shorts
+<Picture 1> is the base photograph to edit, showing the model from the back.
+<Picture 2> shows the dress (blue-and-white short dress) from the back.
+<Picture 3> is a close-up for the dress (blue-and-white short dress) (腰结与飘带). Match the visible details in their original locations.
+<Picture 4> is the approved front fitting of the same outfit on this model; keep its colors, trims, and garment accessories consistent while preserving the pose, camera angle, and composition of <Picture 1>.
+
+Replace the original upper and lower garments with the dress (blue-and-white short dress) from <Picture 2>. Keep the original shoes and any exposed areas outside the dress. Match the dress neckline, bodice, waist, skirt length, and silhouette. Match the reference garment’s actual color, fit, fabric texture, opacity, and trim. Use the clothing references for garment construction only. Keep the subject, pose, and framing from <Picture 1>.
+
+Preserve the straight-on rear view and the original loose hair. Treat the original hair as a protected foreground layer: preserve its placement, spread, ends, and natural overlap with the garment. Render rear construction only where visible under the original hair and pose.
+
+dress (blue-and-white short dress): white high-neck fine floral lace upper panel and long fitted lace sleeves, rounded puff shoulders, opaque ice-blue and white corset bodice with powder-blue boning channels, layered white ruffle skirt with lobed hem, powder-blue bows and long ribbon tails at the hips.
+
+Keep the thin powder-blue piping on the white corset panels and the original white crisscross lacing.
+
+Keep the original background and studio lighting from <Picture 1>. Preserve the original camera angle, centered full-body head-to-toe framing, and visible shoes.

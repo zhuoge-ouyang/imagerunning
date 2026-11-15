@@ -1,0 +1,13 @@
+Edit <Picture 1> in place as a realistic e-commerce fitting photograph.
+Use the exact same subject from <Picture 1>, including the face, hair, body proportions, stance, hands, and camera angle. Keep the original shoes, foot positions, and full-body head-to-toe framing.
+Original clothing in <Picture 1>: white tank top and black shorts
+<Picture 1> is the base photograph to edit, showing the model from the front.
+<Picture 2> shows the dress (blue-and-white short dress) from the front.
+
+Replace the original upper and lower garments with the dress (blue-and-white short dress) from <Picture 2>. Keep the original shoes and any exposed areas outside the dress. Match the dress neckline, bodice, waist, skirt length, and silhouette. Match the reference garment’s actual color, fit, fabric texture, opacity, and trim. Use the clothing references for garment construction only. Keep the subject, pose, and framing from <Picture 1>.
+
+Preserve the straight-on front pose. Keep the actual placement and scale of front closures, waist details, and visible trims.
+
+dress (blue-and-white short dress): white high-neck fine floral lace upper panel and long fitted lace sleeves, rounded puff shoulders, opaque ice-blue and white corset bodice with powder-blue boning channels, layered white ruffle skirt with lobed hem, powder-blue bows and long ribbon tails at the hips.
+
+Keep the original background and studio lighting from <Picture 1>. Preserve the original camera angle, centered full-body head-to-toe framing, and visible shoes.
