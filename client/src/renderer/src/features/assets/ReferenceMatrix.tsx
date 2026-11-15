@@ -59,7 +59,10 @@ function SlotCell({ project, label, address, selected, onSelect, onMenu, onDrop,
   const textAction = view.source === 'text_only' ? '编辑文字描述' : '改用文字描述';
   return <div className={styles.cell}>
     <button type="button" className={`${styles.thumb} ${!assetId ? styles.empty : ''}`}
-      aria-label={`${label} · ${slotLabel(view)}`} aria-description={warning} aria-pressed={selected} title={view.textDescription || undefined}
+      aria-label={`${label} · ${slotLabel(view)}`} aria-description={warning} aria-pressed={selected}
+      title={view.source === 'empty' && target.type === 'garment'
+        ? '建议用真人穿着照，或白底、白光拍摄的照片，长边 ≥' + LIMITS.garmentRecommendedLongEdge + ' 像素'
+        : view.textDescription || undefined}
       data-slot={key} aria-haspopup="menu" onClick={onSelect}
       onDragOver={acceptFiles} onDrop={(event) => onDrop(event, address)}
       onContextMenu={(event) => {

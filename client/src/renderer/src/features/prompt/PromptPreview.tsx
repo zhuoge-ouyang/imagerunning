@@ -41,21 +41,25 @@ export function PromptPreview({ projectId, preview }: { projectId: Id; preview: 
   </div>;
 }
 
+export async function readFinalPrompt(projectId: Id, angle: Angle): Promise<TemplatePreview> {
+  const api = window.api.generation;
+  const [spec, readiness] = await Promise.all([api.preview(projectId, angle), api.readiness(projectId)]);
+  return {
+    prompt: spec.prompt,
+    inputs: spec.inputs,
+    warnings: readiness.angles[angle].warnings.filter(({ code }) =>
+      code === 'PROMPT_SOFT_LENGTH' || code === 'LOW_RES_REF' || code === 'ASPECT_MISMATCH'),
+  };
+}
+
 export function FinalPromptDialog({ projectId, angle, close }: { projectId: Id; angle: Angle; close: () => void }) {
   const [preview, setPreview] = useState<TemplatePreview>();
   const [error, setError] = useState<ReturnType<typeof promptError>>();
 
   useEffect(() => {
     let alive = true;
-    const api = window.api.generation;
-    void Promise.all([api.preview(projectId, angle), api.readiness(projectId)]).then(([spec, readiness]) => {
-      if (!alive) return;
-      setPreview({
-        prompt: spec.prompt,
-        inputs: spec.inputs,
-        warnings: readiness.angles[angle].warnings.filter(({ code }) =>
-          code === 'PROMPT_SOFT_LENGTH' || code === 'LOW_RES_REF' || code === 'ASPECT_MISMATCH'),
-      });
+    void readFinalPrompt(projectId, angle).then((final) => {
+      if (alive) setPreview(final);
     }, (error: unknown) => {
       if (alive) setError(promptError(error));
     });

@@ -67,17 +67,23 @@ test('真实模式的描述、出片尺寸、参考清晰度与底图比例提�
       await expect(guide).toBeHidden();
 
       await description.fill('白蓝连衣裙。');
-      const short = page.getByText('描述偏短');
-      const missing = page.getByText('还没写到');
+      const suggestions = page.getByRole('list', { name: '描述建议' });
+      const short = suggestions.getByText('描述偏短');
+      const missing = suggestions.getByText('还没写到');
+      await expect(description).toBeFocused();
+      await page.getByText(/\d+ 条建议/).click();
       await expect(short).toBeVisible();
       await expect(missing).toContainText('闭合件');
-      await expect(description).toBeFocused();
       const grip = page.getByRole('separator', { name: '调整提示词区高度' });
       await grip.press('ArrowUp');
       await grip.press('ArrowUp');
       await description.focus();
-      const guidance = page.getByRole('status').filter({ hasText: '描述偏短' });
-      expect(await guidance.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
+      await expect(suggestions).toBeInViewport();
+      expect(await suggestions.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+        return element.scrollTop;
+      })).toBeGreaterThan(0);
+      await suggestions.evaluate((element) => { element.scrollTop = 0; });
       await capture(page, info, 'description-warning.png');
       await description.fill(STRUCTURED);
       await expect(short).toHaveCount(0);

@@ -1,6 +1,13 @@
 .prompt {
-  position: relative; flex: none; min-height: 106px; max-height: 42vh; padding: 5px 3px 0;
+  --suggestions-limit: 96px;
+  --suggestions-space: 0px;
+  height: calc(var(--prompt-height) + var(--suggestions-space));
+  position: relative; flex: none; min-height: 106px; padding: 5px 3px 0;
   display: flex; flex-direction: column; gap: var(--space-1);
+}
+.prompt:has(.suggestions[open]) {
+  /* Give an open list space of its own while preserving the user's editor height. */
+  --suggestions-space: min(var(--suggestions-limit), calc(var(--prompt-max-height) - var(--prompt-height)));
 }
 .grip { position: absolute; top: -6px; left: 0; right: 0; height: 12px; cursor: ns-resize; touch-action: none; z-index: 1; }
 .grip::before { content: ""; position: absolute; top: 4px; left: 0; right: 0; border-top: 1px solid var(--border); }
@@ -15,14 +22,23 @@
 .tabs button { padding-inline: 10px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); background: none; }
 .tabs button[aria-selected="true"] { color: var(--blue); background: var(--blue-soft); font-weight: 700; }
 .textBox { min-height: 0; flex: 1; overflow: auto; }
-.commonFields { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--space-2); height: 100%; }
+.commonFields { display: grid; gap: var(--space-2); height: calc(100% - var(--suggestions-space)); }
 .editField { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; gap: var(--space-1); }
+.fieldTools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
+.fieldTools > button { min-height: 24px; padding: 0 var(--space-1); font-size: var(--fs-caption); }
+.guideSlot { height: 22px; flex: none; }
+.guideControls { display: flex; align-items: start; gap: var(--space-2); }
 .fieldHeading { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: 26px; flex-wrap: wrap; }
 .fieldHeading label { font-weight: 600; }
 .aiActions { display: flex; white-space: nowrap; }
 .aiActions button { min-height: 24px; padding: 0 var(--space-1); font-size: var(--fs-caption); }
 .aiActions button:disabled { pointer-events: none; }
-.textBox textarea { display: block; width: 100%; height: 0; flex: 1; min-height: 43px; padding-block: var(--space-1); resize: none; cursor: text; font-size: var(--fs-label); line-height: var(--lh-label); }
+.textBox textarea, .workspaceField textarea {
+  display: block; width: 100%; min-width: 0; box-sizing: border-box;
+  min-height: calc(4 * var(--lh-label) + 2 * var(--space-1) + 2px);
+  padding-block: var(--space-1); resize: none; font-size: var(--fs-label); line-height: var(--lh-label);
+}
+.textBox textarea { height: 0; flex: 1; }
 .descriptionGuideTrigger {
   align-self: flex-start; min-height: 22px; padding: 0 2px; line-height: var(--lh-caption);
   font-size: var(--fs-caption);
@@ -39,13 +55,45 @@
 .descriptionGuide dl > div { display: grid; grid-template-columns: 7em 1fr; gap: var(--space-2); }
 .descriptionGuide dt { font-weight: 600; }
 .descriptionGuide dd { margin: 0; }
-.editField:has(.descriptionGuideTrigger) textarea { min-height: 36px; }
-.descriptionWarnings {
-  flex: 0 1 auto; min-height: 0; overflow: auto;
-  scrollbar-width: thin; color: var(--amber); font-size: var(--fs-caption); line-height: 1.2;
+.guideNote, .length { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.descriptionGuide .guideNote { margin-top: var(--space-2); }
+.suggestions { min-width: 0; font-size: var(--fs-caption); line-height: 22px; color: var(--amber); }
+.suggestions summary { width: fit-content; cursor: pointer; padding-inline: var(--space-1); border-radius: var(--radius-sm); }
+.suggestions summary:hover { background: var(--amber-soft); }
+.descriptionWarnings { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.3em; color: var(--amber); }
+.suggestions .descriptionWarnings {
+  max-height: var(--suggestions-limit); overflow: auto; scrollbar-width: thin; line-height: var(--lh-caption);
+  border-radius: var(--radius-sm); background: var(--amber-soft); padding-block: var(--space-1);
 }
-.editField:has(.descriptionWarnings) { gap: 2px; }
-.editField:has(.descriptionWarnings) textarea { min-height: 32px; }
+.workspaceDialog {
+  width: 85vw; height: 80vh; max-width: none; max-height: none; box-sizing: border-box;
+  padding: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+.workspaceDialog[open] { display: flex; flex-direction: column; }
+.workspaceDialog::backdrop { background: rgb(20 21 33 / 26%); }
+.workspaceHeader {
+  display: flex; flex: none; align-items: center; justify-content: space-between;
+  padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border);
+}
+.workspaceHeader h2 { font-size: var(--fs-subtitle); line-height: var(--lh-subtitle); }
+.workspaceColumns { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.workspaceEditors, .workspaceTools {
+  min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  padding: var(--space-3) var(--space-4);
+}
+.workspaceEditors { display: flex; flex-direction: column; gap: var(--space-3); }
+.workspaceField { flex: none; display: grid; gap: var(--space-1); }
+.workspaceField textarea { field-sizing: content; overflow-wrap: anywhere; }
+.workspaceTools { border-left: 1px solid var(--border); background: var(--surface-raised); }
+.workspaceSection { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.workspaceSection + .workspaceSection { border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.workspaceSection h3 { font-size: var(--fs-label); line-height: var(--lh-label); }
+.workspaceSection .finalText { max-height: min(34vh, 340px); font-family: inherit; }
+.sectionTips { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.sectionTips li { display: flex; align-items: start; justify-content: space-between; gap: var(--space-2); }
+.sectionTips p { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.sectionTips button { min-height: 28px; padding-block: 1px; white-space: nowrap; }
 .outputHint { color: var(--muted); font-size: var(--fs-label); line-height: var(--lh-label); }
 .preview, .templateContent, .outputForm { display: grid; gap: var(--space-3); min-width: 0; }
 .references { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: var(--space-2); }

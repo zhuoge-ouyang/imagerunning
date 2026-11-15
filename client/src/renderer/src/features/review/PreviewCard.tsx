@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Check, History, Image as ImageIcon, Maximize2, RotateCcw } from 'lucide-react';
 import { ANGLE_LABEL } from '@shared/constants';
 import { assetUrl } from '@shared/ipc';
 import type { Angle, AngleReadiness, AngleState, Id, JobPhase, JobProgress, JobSpec, QueueItem, Result, StaleReason } from '@shared/types';
 import { Badge, Button, IconButton, ProgressBar } from '../../components/controls';
+import { reportFailure } from '../../state/workbench';
 import styles from './review.module.css';
 
 const phaseLabel: Record<JobPhase, string> = {
@@ -47,12 +49,24 @@ interface PreviewProps {
 
 export function PreviewCard({ projectId, angle, active, angleState, readiness, result, resultSpec, candidates, preview, job,
   busy, stale, frontReference, onSelect, onCandidate, onApprove, onRegenerate, onRepair, onHistory, onCancel, onCompare }: PreviewProps) {
+  const [changingAngle, setChangingAngle] = useState(false);
   const label = ANGLE_LABEL[angle];
   const running = job && job.status !== 'queued';
   const status = job ? (running ? '生成中' : '排队') : angleState.enabled ? reviewLabel[angleState.review] : '已关闭';
   const tone = job ? 'blue' : angleState.review === 'approved' && angleState.enabled ? 'green' :
     angleState.review === 'needs_fix' && angleState.enabled ? 'amber' : 'neutral';
   const inputs = resultSpec?.inputs ?? preview?.inputs ?? [];
+
+  async function changeEnabled(enabled: boolean) {
+    setChangingAngle(true);
+    try {
+      await window.api.edit.apply(projectId, { type: 'setAngleEnabled', angle, enabled });
+    } catch (error) {
+      reportFailure('切换出片角度失败', error);
+    } finally {
+      setChangingAngle(false);
+    }
+  }
 
   return <article className={styles.card} data-active={active} aria-label={`${label}预览`} data-testid={`card-${angle}`}>
     <button type="button" className={styles.picture} aria-pressed={active} onClick={onSelect}
@@ -69,7 +83,14 @@ export function PreviewCard({ projectId, angle, active, angleState, readiness, r
     <div className={styles.info}>
       <div className={styles.heading}>
         <IconButton label={`${label}版本历史`} disabled={!result} onClick={onHistory}><History size={15} /></IconButton>
-        <h2>{label}</h2>
+        <div className={styles.headingMain}>
+          <h2>{label}</h2>
+          <label className={styles.angleSwitch}>
+            <input type="checkbox" role="switch" checked={angleState.enabled} disabled={busy || changingAngle || !!job}
+              onChange={(event) => void changeEnabled(event.currentTarget.checked)} />
+            出这个角度
+          </label>
+        </div>
         <IconButton label={`对照${label}`} onClick={onCompare}><Maximize2 size={14} /></IconButton>
       </div>
       {candidates.length > 1 && <div className={styles.candidates} aria-label="候选结果">
