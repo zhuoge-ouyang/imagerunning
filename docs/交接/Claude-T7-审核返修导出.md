@@ -1,8 +1,8 @@
 # 交接给 Claude：T7 审核、返修与导出
 
-> 交接日期：2026-11-15。`main` 当前为 `e52670a`：T1 界面外壳、T2 第一部分已合并；T3 正在返修，合并后才有真实的生成作业。
+> 交接日期：2026-11-15；**同日重新派发**：第一次派发后分支上没有任何提交，请从头开始。`main` 当前为 `8888d80`：T1、T1b（字号）、T2/T2b（素材与界面）、T3（真实生成队列，已能解析一致性参考）、T10（云端优化主进程）都已合并。
 > 详细要求以 `docs/任务书/T7-审核返修导出.md` 为准；本文补充决策 D14 带来的变化、实际代码入口和边界。
-> 新开分支 `task/T7-review`，工作树 `..\imagerunning-wt\T7`。
+> 分支 `task/T7-review` 和工作树 `..\imagerunning-wt\T7` 已经建好（还没有提交），直接使用。
 
 ## 0. 直接粘贴给 Claude 的开工指令
 
@@ -10,9 +10,9 @@
 你是「服装换装工作台」项目任务 T7（审核、返修与导出）的执行者。
 主仓库：D:\yunying_project\aicg学习\imagerunning（本地 Git，主分支 main；不要推送到任何远程，不要在 main 上提交）。
 先完整阅读：docs/交接/Claude-T7-审核返修导出.md（本文）、docs/任务书/T7-审核返修导出.md、docs/01-决策记录.md（重点 D6、D10、D14）、docs/03-数据契约.md（第 7、8、9 节）、docs/04-协作规范.md、docs/报告/T1.md，以及 client/src/shared/ 下的全部文件（数据契约，禁止修改）。
-按本文第 2 节建立工作树 ..\imagerunning-wt\T7（分支 task/T7-review）。只改本文第 6 节允许的文件。不需要显卡。
-先用演示模式（npm run dev:demo）开发界面；T3 返修合并到 main 后执行 git rebase main，再补用模拟 ComfyUI 跑完整流程的 e2e。
-完成后写 docs/报告/T7.md，证据放 evidence/T7/，提交到你的分支，然后告诉我「T7 已完成」。
+工作树 ..\imagerunning-wt\T7（分支 task/T7-review）已经建好，按本文第 2 节进入并同步到最新 main。只改本文第 6 节允许的文件。不需要显卡。
+界面可以先用演示模式（npm run dev:demo）开发；T3 已合并，完整流程的 e2e 用模拟 ComfyUI 跑。
+完成后写 docs/报告/T7.md，证据放 evidence/T7/，只提交到你自己的分支。不要合并到 main，也不要合并或改动其他任务的分支，合并由总控负责。最后告诉我「T7 已完成」，并附上 git log --oneline main..task/T7-review 的输出。
 ```
 
 ## 1. 决策 D14 带来的变化
@@ -26,14 +26,15 @@
 ## 2. 准备工作
 
 ```powershell
-cd D:\yunying_project\aicg学习\imagerunning
-git worktree add ..\imagerunning-wt\T7 -b task/T7-review main
-cd ..\imagerunning-wt\T7\client
-npm install
+cd D:\yunying_project\aicg学习\imagerunning-wt\T7
+git status                  # 必须干净
+git merge --ff-only main    # 分支上还没有提交，直接快进到最新 main
+cd client
+npm ci                      # 必须真实安装，不要用目录联接指向别处的 node_modules（见协作规范第 2 节）
 npm run setup:electron      # 慢的话先执行 $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 npm run typecheck
-npm test                    # 基线：5 个文件、78 项通过
-npm run test:e2e            # 基线：6 项通过
+npm test                    # 基线（8888d80）：13 个文件通过、1 个跳过；162 项通过、1 项跳过
+npm run test:e2e            # 基线：11 项通过
 ```
 
 e2e 的证据只在 `UPDATE_EVIDENCE=1` 时写进 `evidence/`，平时写到 `client/test-results/`（D15）。
@@ -68,8 +69,7 @@ e2e 的证据只在 `UPDATE_EVIDENCE=1` 时写进 `evidence/`，平时写到 `cl
    - 导出单测：命名、冲突加后缀、非法字符、只导出已通过、`allowUnapproved`、元数据保留与去除（检查 PNG 文本块）、拼板尺寸。
    - e2e `tests/e2e/T7-*.spec.ts`：
      - 先用演示模式覆盖界面交互：切候选 → 通过 → 另一角度需返修（写备注）→ 一致性开关 → 全屏对照与滑块 → 导出到临时目录 → 检查文件名和重名后缀；
-     - T3 返修合并后 rebase，再补一条真实模式加模拟 ComfyUI 的完整流程：生成 2 张候选 → 切换 → 通过 → 另一角度需返修 → 重做 → 导出。
-     - 如果你完成时 T3 还没合并，在报告里注明，这条留给总控合并后补。
+     - 再写一条真实模式加模拟 ComfyUI 的完整流程（起服务的方式参考 `tests/e2e/T3-ui.spec.mts`）：生成 2 张候选 → 切换 → 通过 → 另一角度需返修 → 重做 → 导出。
 
 ## 5. 验收与证据
 

@@ -1,8 +1,8 @@
 # 交接给 Claude：T6 提示词与模板（主进程 + 界面）
 
-> 交接日期：2026-11-15。`main` 当前为 `e52670a`：T1 界面外壳、T2 第一部分已合并，技术验证 P0-2 已有结论（D14）。
+> 交接日期：2026-11-15；**同日重新派发**：第一次派发后分支上没有任何提交，请从头开始。`main` 当前为 `8888d80`：T1、T1b（字号）、T2/T2b（素材与界面）、T3（真实生成队列，已能解析一致性参考）、T10（云端优化主进程）都已合并，技术验证 P0-2 已有结论（D14）。
 > 详细要求以 `docs/任务书/T6-提示词与模板.md` 为准；本文补充技术验证带来的变化、实际代码入口和边界。
-> 新开分支 `task/T6-prompt`，工作树 `..\imagerunning-wt\T6`。
+> 分支 `task/T6-prompt` 和工作树 `..\imagerunning-wt\T6` 已经建好（还没有提交），直接使用。
 
 ## 0. 直接粘贴给 Claude 的开工指令
 
@@ -11,8 +11,8 @@
 主仓库：D:\yunying_project\aicg学习\imagerunning（本地 Git，主分支 main；不要推送到任何远程，不要在 main 上提交）。
 先完整阅读：docs/交接/Claude-T6-提示词与模板.md（本文）、docs/任务书/T6-提示词与模板.md、docs/01-决策记录.md（重点 D8、D14）、docs/02-总体方案.md、docs/03-数据契约.md（第 5、6 节）、docs/04-协作规范.md、spike/report.md（S3、S7、S9、S10；S9 有单上衣、上衣加短裤、半身裙三类的实测，半身裙腰头的小扣襻会丢失或移位，模板可点名要求保留小饰件），以及 client/src/shared/ 下的全部文件。
 看 client/tests/fixtures/trial/ 里的试跑工作流：提示词原文是模板的基础。
-按本文第 2 节建立工作树 ..\imagerunning-wt\T6（分支 task/T6-prompt）。只改本文第 6 节允许的文件。不需要显卡。
-完成后写 docs/报告/T6.md，证据放 evidence/T6/，提交到你的分支，然后告诉我「T6 已完成」。
+工作树 ..\imagerunning-wt\T6（分支 task/T6-prompt）已经建好，按本文第 2 节进入并同步到最新 main。只改本文第 6 节允许的文件。不需要显卡。
+完成后写 docs/报告/T6.md，证据放 evidence/T6/，只提交到你自己的分支。不要合并到 main，也不要合并或改动其他任务的分支，合并由总控负责。最后告诉我「T6 已完成」，并附上 git log --oneline main..task/T6-prompt 的输出。
 ```
 
 ## 1. 技术验证带来的变化（D14，覆盖任务书里的相应说法）
@@ -28,14 +28,15 @@
 ## 2. 准备工作
 
 ```powershell
-cd D:\yunying_project\aicg学习\imagerunning
-git worktree add ..\imagerunning-wt\T6 -b task/T6-prompt main
-cd ..\imagerunning-wt\T6\client
-npm install
+cd D:\yunying_project\aicg学习\imagerunning-wt\T6
+git status                  # 必须干净
+git merge --ff-only main    # 分支上还没有提交，直接快进到最新 main
+cd client
+npm ci                      # 必须真实安装，不要用目录联接指向别处的 node_modules（见协作规范第 2 节）
 npm run setup:electron      # 慢的话先执行 $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 npm run typecheck
-npm test                    # 基线：5 个文件、78 项通过
-npm run test:e2e            # 基线：6 项通过（npm run dev:demo 可以打开演示模式看界面）
+npm test                    # 基线（8888d80）：13 个文件通过、1 个跳过；162 项通过、1 项跳过
+npm run test:e2e            # 基线：11 项通过（npm run dev:demo 可以打开演示模式看界面）
 ```
 
 e2e 的证据只在 `UPDATE_EVIDENCE=1` 时写进 `evidence/`，平时写到 `client/test-results/`（D15）。
