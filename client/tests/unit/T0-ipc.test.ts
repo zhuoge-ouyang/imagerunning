@@ -279,7 +279,7 @@ describe('MemoryProjectStore', () => {
       'INVALID_COMMAND',
     );
     expect(await errorCode(store.applyEdit(project.id, { type: 'removeAux', garmentId: 'g1', auxId: 'x' }))).toBe(
-      'NOT_IMPLEMENTED',
+      'INVALID_COMMAND',
     );
     expect((await store.get(project.id)).output.candidates).toBe(4);
 

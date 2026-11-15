@@ -1,73 +1,80 @@
-import { createHash } from 'node:crypto';
-import { access, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join, resolve, win32 } from 'node:path';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { ulid } from 'ulid';
-import { LIMITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
-import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResult } from '@shared/ipc';
+import type { CreateProjectInput, DuplicateProjectInput, EditCommand, ImportResult, StudioEvents } from '@shared/ipc';
 import type { Asset, AssetOrigin, DamagedProject, Id, Project, ProjectSummary, Sha256 } from '@shared/types';
-import { toAppError } from '../ipc/channels';
-import { notImplemented } from '../util/notImplemented';
 import {
-  emptyImportResult, MIME_EXT, pickImageFiles, readClipboardImage, readImageSize, sniffImageMime, toBuffer,
+  assetFile, copyAssetFiles, emptyImportResult, generatedOrigin, importFileName, importImage,
+  importImageFiles, pickImageFiles, readClipboardImage, storeAsset,
 } from './assets';
 import { applyEditCommand } from './edit';
-import { createEmptyProject, referencedAssets, summarizeProject } from './factory';
+import { createEmptyProject, createProjectCopy, summarizeProject } from './factory';
 import type { ProjectStore } from './index';
-import { loadProject, missing, projectIo, restoreProject, writeProject } from './persistence';
+import {
+  describeDamaged, loadProject, missing, projectIo, renameWithRetry, restoreProject, retryFileLock, writeProjectSync,
+} from './persistence';
 import { ASSET_ID_PATTERN, describe, invalidCommand, PROJECT_ID_PATTERN, validName, validOutfitType } from './validation';
 
 const SAVE_WINDOW_MS = 300;
 const THUMB_EDGE = 320;
 
-type GeneratedOrigin = Extract<AssetOrigin, { type: 'generated' }>;
+type Operation = typeof import('./settingsAccess');
+
+interface StoreServices extends Pick<Operation, 'getSettings' | 'updateSettings'> {
+  broadcast?<E extends keyof StudioEvents>(event: E, payload: StudioEvents[E]): void;
+}
 
 interface SaveBatch {
   project: Project;
   reasons: Set<string>;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
   committed: Promise<void>;
   resolve(): void;
   reject(error: unknown): void;
-}
-
-function assetFile(dir: string, asset: Asset): string {
-  if (!asset || typeof asset.id !== 'string' || !ASSET_ID_PATTERN.test(asset.id) ||
-      !Object.hasOwn(MIME_EXT, asset.mime) || asset.file !== `assets/${asset.id}.${MIME_EXT[asset.mime]}`) {
-    throw new StudioError(makeError('PROJECT_CORRUPT', '素材记录的文件名、哈希或类型无效'));
-  }
-  return join(dir, asset.file);
-}
-
-function addImportedAsset(result: ImportResult, asset: Asset, label: string): void {
-  if (result.assets.some(({ id }) => id === asset.id)) return;
-  result.assets.push(asset);
-  if (Math.min(asset.width, asset.height) < LIMITS.lowResShortEdge) {
-    result.warnings.push({
-      code: 'LOW_RES_REF', angle: null,
-      message: `${label}短边低于 ${LIMITS.lowResShortEdge} 像素。`,
-    });
-  }
 }
 
 export class FileProjectStore implements ProjectStore {
   private root: string | undefined;
   private operations = Promise.resolve();
   private readonly pending = new Map<string, SaveBatch>();
-  private closing = false;
+  private readonly recentWrites = new Map<string, number>();
+  private services: StoreServices | undefined;
 
   /** rootDir 用于节点测试。真实模式每次操作读取当前数据目录设置。 */
-  constructor(private readonly rootDir?: string) {
+  constructor(private readonly rootDir?: string, services?: StoreServices) {
     this.root = this.overrideRoot();
+    this.services = services;
+  }
+
+  configure(services: StoreServices): void {
+    this.services = services;
+  }
+
+  private async settings() {
+    return this.services ?? import('./settingsAccess');
   }
 
   async list(): Promise<ProjectSummary[]> {
     return this.run(async () => this.listAt(await this.projectsRoot()));
   }
 
-  /** 契约见 DamagedProject；由 T2 返修实现（同时让 listAt 跳过损坏任务而不是整体报错） */
   async listDamaged(): Promise<DamagedProject[]> {
-    return notImplemented('projects.listDamaged', 'T2');
+    return this.run(async () => {
+      const root = await this.projectsRoot();
+      const damaged: DamagedProject[] = [];
+      for (const id of await this.projectIds(root)) {
+        try {
+          await this.read(root, id);
+        } catch (err) {
+          if (!(err instanceof StudioError)) throw err;
+          if (err.appError.code === 'PROJECT_NOT_FOUND') continue;
+          if (err.appError.code !== 'PROJECT_CORRUPT' && err.appError.code !== 'PROJECT_IO') throw err;
+          damaged.push(await describeDamaged(this.dirAt(root, id), id, err));
+        }
+      }
+      return damaged.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
+    });
   }
 
   async create(input: CreateProjectInput): Promise<Project> {
@@ -84,7 +91,7 @@ export class FileProjectStore implements ProjectStore {
   async open(id: Id): Promise<Project> {
     return this.run(async () => {
       const project = await this.read(await this.projectsRoot(), id);
-      const { updateSettings } = await import('../settings');
+      const { updateSettings } = await this.settings();
       await updateSettings({ ui: { lastProjectId: id } });
       return project;
     });
@@ -98,28 +105,8 @@ export class FileProjectStore implements ProjectStore {
     return this.run(async () => {
       const root = await this.projectsRoot();
       const source = await this.read(root, id);
-      const keep = input?.keep;
-      if (!Array.isArray(keep) || !keep.every((key) => ['model', 'garments', 'prompt', 'output'].includes(key))) {
-        throw invalidCommand('keep 必须列出要保留的模特、服装、提示词或出片设置');
-      }
-      const copy = createEmptyProject(
-        { name: validName(input.name), outfitType: source.outfitType }, ulid(), new Date().toISOString(),
-      );
-      for (const key of keep) Object.assign(copy, { [key]: structuredClone(source[key]) });
-      // 作业和结果不复制，槽位仍保留已确认状态，清除对旧任务结果记录的引用。
-      for (const subject of [copy.model, ...copy.garments]) {
-        for (const slot of Object.values(subject.views)) slot.fillResultId = null;
-      }
-      return this.publishNew(root, copy, async (stage) => {
-        for (const assetId of referencedAssets(copy)) {
-          const asset = source.assets[assetId];
-          if (!asset) {
-            throw new StudioError(makeError('PROJECT_CORRUPT', `任务 ${id} 引用了不存在的素材 ${assetId}`));
-          }
-          await copyFile(assetFile(join(root, id), asset), assetFile(stage, asset));
-          copy.assets[assetId] = asset;
-        }
-      });
+      const copy = createProjectCopy(source, input, ulid(), new Date().toISOString());
+      return this.publishNew(root, copy, (stage) => copyAssetFiles(join(root, id), stage, copy.assets));
     });
   }
 
@@ -142,6 +129,7 @@ export class FileProjectStore implements ProjectStore {
         if (missing(err)) throw new StudioError(makeError('PROJECT_NOT_FOUND', `任务 id：${id}`));
         throw projectIo(`将任务 ${id} 移到回收站失败`, err);
       }
+      this.recentWrites.delete(dir);
       await this.notify(root);
     });
   }
@@ -165,54 +153,26 @@ export class FileProjectStore implements ProjectStore {
   }
 
   async importFiles(id: Id, paths: string[]): Promise<ImportResult> {
-    if (!Array.isArray(paths) || !paths.every((file) => typeof file === 'string')) {
-      throw invalidCommand('importFiles 需要文件路径数组');
-    }
-    return this.change(id, 'importFiles', async (draft, dir) => {
-      const result = emptyImportResult();
-      let changed = false;
-      for (const path of paths) {
-        const name = win32.basename(path);
-        try {
-          const data = await readFile(path).catch((err: unknown) => {
-            // 不把来源路径写入任务或错误细节。
-            const code = (err as NodeJS.ErrnoException).code ?? 'READ';
-            throw new StudioError(makeError('ASSET_READ_FAILED', `${name}：${code}`));
-          });
-          const { value: asset, changed: added } = await this.addAsset(
-            draft, dir, data, { type: 'import', fileName: name }, name,
-          );
-          changed ||= added;
-          addImportedAsset(result, asset, name);
-        } catch (err) {
-          result.errors.push(toAppError(err));
-        }
-      }
-      return { value: result, changed };
-    });
+    return this.change(id, 'importFiles', (draft, dir) => importImageFiles(draft, dir, paths));
   }
 
   async importClipboard(id: Id): Promise<ImportResult> {
     await this.get(id);
-    return this.importImage(id, await readClipboardImage(), { type: 'paste' }, '剪贴板图片');
+    const data = await readClipboardImage();
+    return this.change(id, 'importClipboard', (draft, dir) =>
+      importImage(draft, dir, data, { type: 'paste' }, '剪贴板图片'));
   }
 
   async importBytes(id: Id, data: Uint8Array, fileName: string): Promise<ImportResult> {
-    if (typeof fileName !== 'string' || !win32.basename(fileName.trim())) {
-      throw invalidCommand('fileName 必须包含文件名');
-    }
-    const name = win32.basename(fileName.trim());
-    return this.importImage(id, data, { type: 'import', fileName: name }, name);
+    const name = importFileName(fileName);
+    return this.change(id, 'importBytes', (draft, dir) =>
+      importImage(draft, dir, data, { type: 'import', fileName: name }, name));
   }
 
   async saveGeneratedAsset(id: Id, data: Uint8Array, origin: AssetOrigin): Promise<Asset> {
-    if (origin?.type !== 'generated' || typeof origin.jobId !== 'string' || !origin.jobId ||
-        typeof origin.resultId !== 'string' || !origin.resultId) {
-      throw invalidCommand('生成素材需要作业 id 和结果 id');
-    }
-    const source: GeneratedOrigin = { type: 'generated', jobId: origin.jobId, resultId: origin.resultId };
+    const source = generatedOrigin(origin);
     return this.change(id, 'saveGeneratedAsset', (draft, dir) =>
-      this.addAsset(draft, dir, data, source, '生成结果'));
+      storeAsset(draft, dir, data, source, '生成结果'));
   }
 
   async assetPath(id: Id, assetId: Sha256, variant: 'thumb' | 'full'): Promise<string> {
@@ -241,7 +201,7 @@ export class FileProjectStore implements ProjectStore {
             fit: 'inside', withoutEnlargement: true,
           }).webp().toBuffer();
           await writeFile(tmp, bytes);
-          await rename(tmp, thumb);
+          await renameWithRetry(tmp, thumb);
         }
         return thumb;
       } catch (err) {
@@ -283,24 +243,53 @@ export class FileProjectStore implements ProjectStore {
   }
 
   registerQuitHandler(app: Electron.App, dialog: Electron.Dialog): void {
-    let saved = false;
+    let flushing = false;
+    let resuming = false;
+    const reportFailure = (error: unknown) => {
+      console.error('[file-store] 退出前写入失败', error);
+      dialog.showErrorBox('任务保存失败', '检测到任务写入失败。请检查数据目录和磁盘空间。');
+    };
     app.on('before-quit', (event) => {
-      if (saved) return;
+      if (resuming) return;
       event.preventDefault();
-      if (this.closing) return;
-      this.closing = true;
+      if (flushing) return;
+      flushing = true;
       void this.flush().then(
         () => {
-          saved = true;
-          app.quit();
+          resuming = true;
+          try {
+            app.quit();
+          } finally {
+            // 其他 before-quit / close 监听器可能取消退出，下次退出重新刷盘。
+            resuming = false;
+            flushing = false;
+          }
         },
         (error: unknown) => {
-          this.closing = false;
-          console.error('[file-store] 退出前写入失败', error);
-          dialog.showErrorBox('任务保存失败', '检测到任务写入失败。请检查数据目录和磁盘空间。');
+          flushing = false;
+          reportFailure(error);
         },
       );
     });
+    const flushForSession = () => {
+      const failures: unknown[] = [];
+      for (const [dir, batch] of this.pending) {
+        try {
+          writeProjectSync(dir, batch.project);
+          this.finishWrite(dir, batch);
+          batch.resolve();
+          void this.run(() => this.notify(resolve(dir, '..'), batch.project));
+        } catch (error) {
+          failures.push(projectIo(`写入任务 ${batch.project.id} 失败`, error));
+        }
+      }
+      if (failures.length) reportFailure(new AggregateError(failures, '写入待保存任务失败'));
+    };
+    app.on('browser-window-created', (_event, window) => {
+      window.on('query-session-end', flushForSession);
+      window.on('session-end', flushForSession);
+    });
+    app.on('will-quit', flushForSession);
   }
 
   private overrideRoot(): string | undefined {
@@ -311,7 +300,7 @@ export class FileProjectStore implements ProjectStore {
   private async projectsRoot(): Promise<string> {
     const override = this.overrideRoot();
     if (override) return (this.root = override);
-    const { getSettings } = await import('../settings');
+    const { getSettings } = await this.settings();
     return (this.root = resolve((await getSettings()).dataDir, 'projects'));
   }
 
@@ -332,35 +321,40 @@ export class FileProjectStore implements ProjectStore {
 
   private async read(root: string, id: Id): Promise<Project> {
     const dir = this.dirAt(root, id);
-    return loadProject(dir, id);
+    const staged = this.pending.get(dir);
+    return staged ? structuredClone(staged.project) : loadProject(dir, id);
   }
 
-  private async listAt(root: string): Promise<ProjectSummary[]> {
+  private async projectIds(root: string): Promise<Id[]> {
     const entries = await readdir(root, { withFileTypes: true }).catch((err: unknown) => {
       if (missing(err)) return [];
       throw projectIo('读取任务目录失败', err);
     });
-    const projects = [];
-    for (const entry of entries) {
-      if (!entry.isDirectory() || !PROJECT_ID_PATTERN.test(entry.name)) continue;
+    return entries.filter((entry) => entry.isDirectory() && PROJECT_ID_PATTERN.test(entry.name))
+      .map((entry) => entry.name);
+  }
+
+  private async listAt(root: string): Promise<ProjectSummary[]> {
+    const projects: ProjectSummary[] = [];
+    for (const id of await this.projectIds(root)) {
       try {
-        projects.push(summarizeProject(await this.read(root, entry.name)));
+        projects.push(summarizeProject(await this.read(root, id)));
       } catch (err) {
-        // 目录里允许有尚无 project.json 的空目录。真实损坏继续报告给调用方。
-        if (!(err instanceof StudioError) || err.appError.code !== 'PROJECT_NOT_FOUND') throw err;
+        if (!(err instanceof StudioError) ||
+            !['PROJECT_NOT_FOUND', 'PROJECT_CORRUPT', 'PROJECT_IO'].includes(err.appError.code)) throw err;
       }
     }
     return projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
   }
 
   private async notify(root: string, project?: Project): Promise<void> {
-    if (!process.versions.electron) return;
+    const broadcast = this.services?.broadcast;
+    if (!broadcast) return;
     try {
-      const { broadcast } = await import('../ipc/events');
-      if (project) broadcast('project:changed', { project });
+      if (project) broadcast('project:changed', { project: structuredClone(project) });
       broadcast('projects:listChanged', { projects: await this.listAt(root) });
     } catch (err) {
-      // 提交已经完成，通知失败不能让调用方误以为修改也失败了。
+      // 提交已经完成，通知出错单独记录，避免把已经保存的数据报告为保存失败。
       console.warn('[file-store] 广播任务变化失败：', describe(err));
     }
   }
@@ -376,8 +370,8 @@ export class FileProjectStore implements ProjectStore {
       stage = await mkdtemp(join(root, '.creating-'));
       await Promise.all(['assets', 'thumbs', 'exports'].map((name) => mkdir(join(stage!, name))));
       await prepare?.(stage);
-      await writeProject(stage, project);
-      await rename(stage, this.dirAt(root, project.id));
+      await retryFileLock(() => writeProjectSync(stage!, project));
+      await renameWithRetry(stage, this.dirAt(root, project.id));
     } catch (err) {
       if (stage) {
         await rm(stage, { recursive: true, force: true }).catch((cleanup: unknown) => {
@@ -396,7 +390,6 @@ export class FileProjectStore implements ProjectStore {
     reason: string,
     apply: (draft: Project, dir: string) => { value: T; changed: boolean } | Promise<{ value: T; changed: boolean }>,
   ): Promise<T> {
-    if (this.closing) throw projectIo('应用正在退出', '无法接受新的任务修改');
     const { value, committed } = await this.run(async () => {
       const root = await this.projectsRoot();
       const dir = this.dirAt(root, id);
@@ -425,76 +418,53 @@ export class FileProjectStore implements ProjectStore {
       resolveCommit = resolve;
       rejectCommit = reject;
     });
-    const timer = setTimeout(() => {
-      void this.run(() => this.commit(root, dir)).catch((err: unknown) => {
-        console.error('[file-store] 自动保存失败：', describe(err));
-      });
-    }, SAVE_WINDOW_MS);
-    const batch = {
-      committed, project, reasons: new Set([reason]), timer, resolve: resolveCommit, reject: rejectCommit,
+    const batch: SaveBatch = {
+      committed, project, reasons: new Set([reason]), resolve: resolveCommit, reject: rejectCommit,
     };
     this.pending.set(dir, batch);
+    const now = performance.now();
+    for (const [key, writtenAt] of this.recentWrites) {
+      if (now - writtenAt >= SAVE_WINDOW_MS) this.recentWrites.delete(key);
+    }
+    const lastWrite = this.recentWrites.get(dir);
+    const scheduleCommit = () => {
+      void this.run(() => this.commit(root, dir, batch)).catch((err: unknown) => {
+        console.error('[file-store] 自动保存失败：', describe(err));
+      });
+    };
+    // 排在已接收的操作之后立即提交。此后以首次写入完成为准合并后沿。
+    if (lastWrite === undefined) scheduleCommit();
+    else batch.timer = setTimeout(scheduleCommit, SAVE_WINDOW_MS - (now - lastWrite));
     return batch;
   }
 
-  private async commit(root: string, dir: string): Promise<void> {
-    const batch = this.pending.get(dir);
-    if (!batch) return;
+  private finishWrite(dir: string, batch: SaveBatch): void {
     clearTimeout(batch.timer);
     this.pending.delete(dir);
+    this.recentWrites.set(dir, performance.now());
+  }
+
+  private async commit(root: string, dir: string, expected = this.pending.get(dir)): Promise<void> {
+    const batch = this.pending.get(dir);
+    if (!batch || batch !== expected) return;
+    clearTimeout(batch.timer);
     try {
-      await writeProject(dir, batch.project);
+      const written = await retryFileLock(() => {
+        // 会话结束事件可能在退避期间同步保存了同一个批次。
+        if (this.pending.get(dir) !== batch) return false;
+        writeProjectSync(dir, batch.project);
+        this.finishWrite(dir, batch);
+        return true;
+      });
+      if (!written) return;
     } catch (err) {
-      const error = err instanceof StudioError
-        ? new StudioError(makeError('PROJECT_IO', `${[...batch.reasons].join(', ')}：${err.appError.detail}`))
-        : err;
+      this.pending.delete(dir);
+      const error = projectIo(`写入任务 ${batch.project.id} 失败（${[...batch.reasons].join(', ')}）`,
+        err instanceof StudioError ? err.appError.detail ?? err.message : err);
       batch.reject(error);
       throw error;
     }
     await this.notify(root, batch.project);
     batch.resolve();
-  }
-
-  private async importImage(id: Id, input: Uint8Array, origin: AssetOrigin, label: string): Promise<ImportResult> {
-    return this.change(id, 'importImage', async (draft, dir) => {
-      const { value: asset, changed } = await this.addAsset(draft, dir, input, origin, label);
-      const result = emptyImportResult();
-      addImportedAsset(result, asset, label);
-      return { value: result, changed };
-    });
-  }
-
-  private async addAsset(draft: Project, dir: string, input: Uint8Array, origin: AssetOrigin, label: string) {
-    // 持有独立的字节快照，哈希与异步写盘读取同一份内容。
-    const data = Buffer.from(toBuffer(input, label));
-    const mime = sniffImageMime(data);
-    if (!mime) throw new StudioError(makeError('ASSET_UNSUPPORTED', `${label}：文件头不是 PNG、JPEG 或 WebP`));
-    const id = createHash('sha256').update(data).digest('hex');
-    const existing = draft.assets[id];
-    if (existing) {
-      try {
-        await access(assetFile(dir, existing));
-      } catch (err) {
-        if (!missing(err)) throw err;
-        throw new StudioError(makeError('ASSET_READ_FAILED', `任务已登记素材 ${id}，但找不到原图`));
-      }
-      return { value: existing, changed: false };
-    }
-    const { width, height } = await readImageSize(data, label);
-    const asset: Asset = {
-      id, file: `assets/${id}.${MIME_EXT[mime]}`, mime, width, height, bytes: data.byteLength, origin,
-      createdAt: new Date().toISOString(),
-    };
-    try {
-      const path = assetFile(dir, asset);
-      const tmp = `${path}.tmp`;
-      await mkdir(join(dir, 'assets'), { recursive: true });
-      await writeFile(tmp, data, { flush: true });
-      await rename(tmp, path);
-    } catch (err) {
-      throw projectIo(`写入素材 ${id} 失败`, err);
-    }
-    draft.assets[id] = asset;
-    return { value: asset, changed: true };
   }
 }

@@ -1,0 +1,201 @@
+{
+  "id": "01M7F0W09SWAZ3Z5T0GTTWPFK7",
+  "outfitType": "top",
+  "model": {
+    "views": {
+      "front": {
+        "source": "original",
+        "assetId": "fd99c3602bf434c3e81715dfe6f555a9ec0671d35b63a52140816d5eccb24816",
+        "fillResultId": null,
+        "fillApproved": false,
+        "facing": "unknown",
+        "mirrored": false,
+        "textDescription": ""
+      },
+      "side": {
+        "source": "original",
+        "assetId": "3110cba0313164a9b191a6401ed66083f5820f190903657635b778f1b09f89ba",
+        "fillResultId": null,
+        "fillApproved": false,
+        "facing": "unknown",
+        "mirrored": false,
+        "textDescription": ""
+      },
+      "back": {
+        "source": "original",
+        "assetId": "7810e9da22bb4ae9320b3eff2d448892a1a987810b0dc9288ad06e768c71d390",
+        "fillResultId": null,
+        "fillApproved": false,
+        "facing": "unknown",
+        "mirrored": false,
+        "textDescription": ""
+      }
+    }
+  },
+  "garments": [
+    {
+      "id": "g1",
+      "views": {
+        "front": {
+          "source": "original",
+          "assetId": "be3f7c394f8f2f6eb61cb428b381dbb0dc2d7d5651f664b50fc2d59a60b05f89",
+          "fillResultId": null,
+          "fillApproved": false,
+          "facing": "unknown",
+          "mirrored": false,
+          "textDescription": ""
+        },
+        "side": {
+          "source": "original",
+          "assetId": "1b0932f23b2b343d0d81cc5fd49ac7ef8e119f336fe66592bb1962c853c007f8",
+          "fillResultId": null,
+          "fillApproved": false,
+          "facing": "left",
+          "mirrored": true,
+          "textDescription": ""
+        },
+        "back": {
+          "source": "text_only",
+          "assetId": null,
+          "fillResultId": null,
+          "fillApproved": false,
+          "facing": "unknown",
+          "mirrored": false,
+          "textDescription": "后领低于前领，背面无印花。"
+        }
+      },
+      "aux": [
+        {
+          "id": "01M7F0W3RP3AW3710B728YP524",
+          "assetId": "cda9ca7913f248651af9412c1b2b300eb664c8e6f5f3879e9a69eb9b314ca126",
+          "label": "ref-1.png",
+          "useIn": [
+            "front",
+            "side",
+            "back"
+          ],
+          "mirrored": false
+        }
+      ],
+      "details": []
+    }
+  ],
+  "assets": {
+    "8cbfd6ab5b900c68805fec5c1ad17df0379c1d4e6d20d9e43f061e8a09d62256": {
+      "id": "8cbfd6ab5b900c68805fec5c1ad17df0379c1d4e6d20d9e43f061e8a09d62256",
+      "file": "assets/8cbfd6ab5b900c68805fec5c1ad17df0379c1d4e6d20d9e43f061e8a09d62256.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20720,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-1.png"
+      },
+      "createdAt": "2026-11-15T07:13:42.651Z"
+    },
+    "3110cba0313164a9b191a6401ed66083f5820f190903657635b778f1b09f89ba": {
+      "id": "3110cba0313164a9b191a6401ed66083f5820f190903657635b778f1b09f89ba",
+      "file": "assets/3110cba0313164a9b191a6401ed66083f5820f190903657635b778f1b09f89ba.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20720,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-2.png"
+      },
+      "createdAt": "2026-11-15T07:13:42.664Z"
+    },
+    "dc0e811c8e0f8db56e8645dd4322b02c425dc35483c73321e8d1bba552f6ff2f": {
+      "id": "dc0e811c8e0f8db56e8645dd4322b02c425dc35483c73321e8d1bba552f6ff2f",
+      "file": "assets/dc0e811c8e0f8db56e8645dd4322b02c425dc35483c73321e8d1bba552f6ff2f.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20720,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-3.png"
+      },
+      "createdAt": "2026-11-15T07:13:42.984Z"
+    },
+    "be3f7c394f8f2f6eb61cb428b381dbb0dc2d7d5651f664b50fc2d59a60b05f89": {
+      "id": "be3f7c394f8f2f6eb61cb428b381dbb0dc2d7d5651f664b50fc2d59a60b05f89",
+      "file": "assets/be3f7c394f8f2f6eb61cb428b381dbb0dc2d7d5651f664b50fc2d59a60b05f89.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20720,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-4.png"
+      },
+      "createdAt": "2026-11-15T07:13:43.295Z"
+    },
+    "1b0932f23b2b343d0d81cc5fd49ac7ef8e119f336fe66592bb1962c853c007f8": {
+      "id": "1b0932f23b2b343d0d81cc5fd49ac7ef8e119f336fe66592bb1962c853c007f8",
+      "file": "assets/1b0932f23b2b343d0d81cc5fd49ac7ef8e119f336fe66592bb1962c853c007f8.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20720,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-5.png"
+      },
+      "createdAt": "2026-11-15T07:13:43.608Z"
+    },
+    "ba0f8bca47be24395ba7ff70a6b12740936b0d02041cc748647792d7f93130df": {
+      "id": "ba0f8bca47be24395ba7ff70a6b12740936b0d02041cc748647792d7f93130df",
+      "file": "assets/ba0f8bca47be24395ba7ff70a6b12740936b0d02041cc748647792d7f93130df.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20719,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-6.png"
+      },
+      "createdAt": "2026-11-15T07:13:43.920Z"
+    },
+    "cda9ca7913f248651af9412c1b2b300eb664c8e6f5f3879e9a69eb9b314ca126": {
+      "id": "cda9ca7913f248651af9412c1b2b300eb664c8e6f5f3879e9a69eb9b314ca126",
+      "file": "assets/cda9ca7913f248651af9412c1b2b300eb664c8e6f5f3879e9a69eb9b314ca126.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20719,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-1.png"
+      },
+      "createdAt": "2026-11-15T07:13:45.738Z"
+    },
+    "fd99c3602bf434c3e81715dfe6f555a9ec0671d35b63a52140816d5eccb24816": {
+      "id": "fd99c3602bf434c3e81715dfe6f555a9ec0671d35b63a52140816d5eccb24816",
+      "file": "assets/fd99c3602bf434c3e81715dfe6f555a9ec0671d35b63a52140816d5eccb24816.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20719,
+      "origin": {
+        "type": "import",
+        "fileName": "ref-1.png"
+      },
+      "createdAt": "2026-11-15T07:13:46.216Z"
+    },
+    "7810e9da22bb4ae9320b3eff2d448892a1a987810b0dc9288ad06e768c71d390": {
+      "id": "7810e9da22bb4ae9320b3eff2d448892a1a987810b0dc9288ad06e768c71d390",
+      "file": "assets/7810e9da22bb4ae9320b3eff2d448892a1a987810b0dc9288ad06e768c71d390.png",
+      "mime": "image/png",
+      "width": 840,
+      "height": 1040,
+      "bytes": 20720,
+      "origin": {
+        "type": "paste"
+      },
+      "createdAt": "2026-11-15T07:13:47.123Z"
+    }
+  }
+}

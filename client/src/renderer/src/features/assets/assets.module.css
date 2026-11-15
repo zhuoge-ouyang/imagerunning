@@ -32,7 +32,23 @@
 .extra img { object-fit: cover; }
 .refActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .refActions > span { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
-.contextMenu { position: absolute; z-index: 2; left: 12%; top: 45%; white-space: nowrap; padding: 6px 10px;
-  border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.contextMenu {
+  position: fixed; z-index: 6; display: grid; width: min(210px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
+  padding: var(--space-1); overflow: auto; border: 1px solid var(--border-strong);
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.contextMenu button {
+  display: flex; align-items: center; justify-content: space-between; text-align: left; gap: var(--space-2);
+  border: 0; border-radius: var(--radius-sm); background: transparent; padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-body); line-height: var(--lh-body);
+}
+.contextMenu button:hover, .contextMenu button:focus-visible { background: var(--blue-soft); }
+.contextMenu button:focus-visible { outline-offset: -2px; }
+.cell .textAction { padding: 0; min-height: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.mirroredImage { transform: scaleX(-1); }
+.descriptionForm { display: grid; gap: var(--space-3); }
+.descriptionForm textarea { display: block; width: 100%; min-height: 120px; margin-top: var(--space-2); resize: vertical; }
+.descriptionForm p { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.descriptionActions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .inspection { max-height: 65vh; margin: auto; object-fit: contain; }
 .sourceState { white-space: nowrap; }

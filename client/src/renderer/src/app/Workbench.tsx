@@ -3,7 +3,7 @@ import { Download, Plus } from 'lucide-react';
 import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type { DeepPartial, EditCommand, OptimizerSuggestion } from '@shared/ipc';
-import type { Angle, AppSettings, GpuScan, Id, OutfitType, Project, TemplateSummary } from '@shared/types';
+import type { Angle, AppSettings, DamagedProject, GpuScan, Id, OutfitType, Project, TemplateSummary } from '@shared/types';
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
 import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
 import { GpuDialog } from '../features/connection/GpuDialog';
@@ -14,7 +14,7 @@ import { Comparison } from '../features/review/Comparison';
 import { PreviewCard } from '../features/review/PreviewCard';
 import { TopBar } from '../layout/TopBar';
 import styles from '../layout/workbench.module.css';
-import { activateProject, connectWorkbench, openProject, reportFailure, showProject, useWorkbench } from '../state/workbench';
+import { activateProject, connectWorkbench, openProject, refreshDamagedProjects, reportFailure, showProject, useWorkbench } from '../state/workbench';
 import { DemoPreview, type DemoScene } from './DemoPreview';
 import { ProjectDialog } from './ProjectDialog';
 import { useProjectSpecs } from './useProjectSpecs';
@@ -49,7 +49,7 @@ function previewApproved(project: Project): Project {
 }
 
 export function Workbench() {
-  const { project: opened, projects, opening, angle, slot, info, settings, queue, progress, connection, failure,
+  const { project: opened, projects, damaged, opening, angle, slot, info, settings, queue, progress, connection, failure,
     initialized, gpuScan, selectAngle, selectSlot } = useWorkbench();
   const [modal, setModal] = useState<Modal | null>(null);
   const [commonTab, setCommonTab] = useState(false);
@@ -105,7 +105,7 @@ export function Workbench() {
         event.preventDefault();
         setModal({ type: 'compare' });
       }
-      // A, R, Ctrl+Enter and Ctrl+V are reserved for T7, T3 and T2.
+      // A, R and Ctrl+Enter are reserved for T7 and T3.
     }
     window.addEventListener('keydown', shortcuts);
     return () => window.removeEventListener('keydown', shortcuts);
@@ -116,6 +116,28 @@ export function Workbench() {
     setCommonTab(false);
     dismissFailure();
     return openProject(id);
+  }
+
+  function restoreDamaged(id: Id) {
+    void run('恢复任务失败', async () => {
+      const restored = await window.api.projects.restoreBackup(id);
+      setApprovedSceneId(undefined);
+      await activateProject(restored);
+      await refreshDamagedProjects();
+      setNotice('任务已从备份恢复');
+    });
+  }
+
+  function removeDamaged(item: DamagedProject) {
+    open({
+      type: 'confirm', title: '将损坏任务移到回收站',
+      description: `将「${item.name ?? item.id}」及其素材和备份移到系统回收站？`,
+      action: '移到回收站',
+      run: () => void run('移到回收站失败', async () => {
+        await window.api.projects.remove(item.id);
+        await refreshDamagedProjects();
+      }),
+    });
   }
 
   function edit(command: EditCommand) {
@@ -304,14 +326,15 @@ export function Workbench() {
   }
 
   return <div className={styles.shell}>
-    <TopBar project={project} projects={projects} opening={opening} connection={connection} queue={queue} demo={demo}
+    <TopBar project={project} projects={projects} damaged={damaged} opening={opening} connection={connection} queue={queue} demo={demo}
       preview={preview} onOpen={(id) => void switchProject(id)} onNew={() => open({ type: 'new' })}
-      onDuplicate={() => open({ type: 'duplicate' })} onOutfit={changeOutfit} onSettings={() => {
+      onDuplicate={() => open({ type: 'duplicate' })} onRestore={restoreDamaged} onRemoveDamaged={removeDamaged}
+      onOutfit={changeOutfit} onSettings={() => {
         if (settings) open({ type: 'settings' });
       }} />
     {project ? <main className={styles.main}>
       <ReferenceMatrix key={project.id} project={project} selected={slot} onSelect={selectSlot}
-        onImport={() => unavailable('导入素材', 'T2')} onAddRef={() => unavailable('添加参考', 'T2')}
+        onError={reportFailure} onNotice={setNotice}
         onInspect={(src, label) => open({ type: 'image', src, label })} />
       <section className={styles.workspace} aria-label="试穿工作区">
         <div className={styles.previews}>

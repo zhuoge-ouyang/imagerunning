@@ -1,13 +1,15 @@
 import { ChevronDown, Copy, ListOrdered, Plus, Settings } from 'lucide-react';
 import { ANGLE_LABEL, DOUBLE_OUTFITS, OUTFIT_LABEL, SINGLE_OUTFITS } from '@shared/constants';
 import { assetUrl } from '@shared/ipc';
-import type { ConnectionReport, Id, OutfitType, Project, ProjectSummary, QueueSnapshot } from '@shared/types';
+import type { ConnectionReport, DamagedProject, Id, OutfitType, Project, ProjectSummary, QueueSnapshot } from '@shared/types';
 import { Button, Popup } from '../components/controls';
 import styles from './workbench.module.css';
 
-export function TopBar({ project, projects, opening, connection, queue, demo, onOpen, onNew, onDuplicate, onOutfit, onSettings, preview }: {
+export function TopBar({ project, projects, damaged, opening, connection, queue, demo, onOpen, onNew, onDuplicate,
+  onRestore, onRemoveDamaged, onOutfit, onSettings, preview }: {
   project: Project | null;
   projects: ProjectSummary[];
+  damaged: DamagedProject[];
   opening: Id | null;
   connection: ConnectionReport | null;
   queue: QueueSnapshot;
@@ -15,6 +17,8 @@ export function TopBar({ project, projects, opening, connection, queue, demo, on
   onOpen: (id: Id) => void;
   onNew: () => void;
   onDuplicate: () => void;
+  onRestore: (id: Id) => void;
+  onRemoveDamaged: (item: DamagedProject) => void;
   onOutfit: (outfit: OutfitType) => void;
   onSettings: () => void;
   preview: React.ReactNode;
@@ -35,6 +39,18 @@ export function TopBar({ project, projects, opening, connection, queue, demo, on
             {item.thumb && <img className={styles.projectThumb} alt="" src={assetUrl(item.thumb.projectId, item.thumb.assetId)} />}
             <span>{item.name}<small>{OUTFIT_LABEL[item.outfitType]}</small></span>
           </Button>)}
+          {damaged.length > 0 && <section className={styles.damagedProjects} aria-label="无法读取的任务">
+            <strong>无法读取的任务（{damaged.length}）</strong>
+            <ul>{damaged.map((item) => <li key={item.id}>
+              <strong>{item.name ?? item.id}</strong>
+              <p>{item.reason}</p>
+              <div>
+                <Button disabled={!item.canRestore} title={item.canRestore ? undefined : '没有可用的备份'}
+                  onClick={() => { close(); onRestore(item.id); }}>从备份恢复</Button>
+                <Button variant="text" onClick={() => { close(); onRemoveDamaged(item); }}>移到回收站</Button>
+              </div>
+            </li>)}</ul>
+          </section>}
           <div className={styles.popupDivider} />
           <Button onClick={() => { close(); onNew(); }}><Plus size={16} />新建任务</Button>
           <Button disabled={!project} onClick={() => { close(); onDuplicate(); }}><Copy size={15} />复制当前任务</Button>
