@@ -1,0 +1,13 @@
+Edit <Picture 1> in place as a realistic e-commerce fitting photograph.
+Use the exact same subject from <Picture 1>, including the face, hair, body proportions, stance, hands, and camera angle. Keep the original shoes, foot positions, and full-body head-to-toe framing.
+Original clothing in <Picture 1>: white tank top and black shorts
+<Picture 1> is the base photograph to edit, showing the model from the back.
+<Picture 2> shows the upper garment (blue wrap top) from the back.
+
+Replace only the original upper garment with the upper garment (blue wrap top) from <Picture 2>. Keep the original lower garment and its fit, color, and length. Match the new neckline, sleeve shape, hem, and closures. Match the reference garment’s actual color, fit, fabric texture, opacity, and trim. Use the clothing references for garment construction only. Keep the subject, pose, and framing from <Picture 1>.
+
+Preserve the straight-on rear view and the original loose hair. Treat the original hair as a protected foreground layer: preserve its placement, spread, ends, and natural overlap with the garment. Render rear construction only where visible under the original hair and pose.
+
+upper garment (blue wrap top): Royal blue velvet, crossover V neckline, short sleeves, overlapping front, side tie on image right.
+
+Keep the original background and studio lighting from <Picture 1>. Preserve the original camera angle, centered full-body head-to-toe framing, and visible shoes.

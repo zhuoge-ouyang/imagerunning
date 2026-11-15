@@ -32,13 +32,13 @@ import type {
   Readiness,
   Result,
   Sha256,
-  TemplateSummary,
   ViewSlot,
 } from '@shared/types';
 import { createRealBackend, type MainBackend } from '../backend';
 import { toAppError } from '../ipc/channels';
 import { broadcast } from '../ipc/events';
-import { compilePrompt } from '../prompt/compile';
+import { checkPromptLength, compilePrompt } from '../prompt/compile';
+import { memoryTemplates, templateHandlers } from '../prompt';
 import type { MemoryProjectStore } from '../store/memory';
 import { readiness as slotReadiness } from '../store/readiness';
 import { notImplemented } from '../util/notImplemented';
@@ -62,13 +62,6 @@ const DEMO_OCCUPANT: GpuOccupant = {
   vramUsedMB: 6100,
   canFree: true,
 };
-
-const DEMO_TEMPLATES: readonly TemplateSummary[] = [
-  { id: 'fitting/dress@1', kind: 'fitting', name: '连衣裙 · 标准', outfitTypes: ['dress'], builtin: true },
-  { id: 'fitting/top+pants@1', kind: 'fitting', name: '上衣 + 裤装 · 标准', outfitTypes: ['top+pants'], builtin: true },
-  { id: 'output/keep-background@1', kind: 'output', name: '保持原背景', outfitTypes: null, builtin: true },
-  { id: 'output/studio-white@1', kind: 'output', name: '纯白影棚', outfitTypes: null, builtin: true },
-];
 
 const DEMO_LOG: readonly string[] = [
   '[演示] 这是模拟日志，没有真正启动 ComfyUI',
@@ -436,9 +429,10 @@ export function createDemoBackend(store: MemoryProjectStore): MainBackend {
 
   return {
     ...real,
-    templates: {
-      list: async () => DEMO_TEMPLATES.map((t) => ({ ...t, outfitTypes: t.outfitTypes ? [...t.outfitTypes] : null })),
-    },
+    templates: templateHandlers(memoryTemplates(), () => store, async (project, angle) => {
+      const { prompt, inputs } = buildSpec(project, angle, project.output.candidates);
+      return { prompt, inputs, warnings: checkPromptLength(prompt, angle) };
+    }),
     generation: {
       readiness: async (projectId): Promise<Readiness> => {
         const project = await store.get(projectId);

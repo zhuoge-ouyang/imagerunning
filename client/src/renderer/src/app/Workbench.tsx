@@ -3,13 +3,14 @@ import { Download, Plus } from 'lucide-react';
 import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type { DeepPartial, EditCommand, OptimizerSuggestion } from '@shared/ipc';
-import type { Angle, AppSettings, DamagedProject, GpuScan, Id, OutfitType, Project, TemplateSummary } from '@shared/types';
+import type { Angle, AppSettings, DamagedProject, GpuScan, Id, OutfitType, Project } from '@shared/types';
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
 import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
 import { GpuDialog } from '../features/connection/GpuDialog';
 import { useGenerationStatus, waitingCount } from '../features/connection/generationStatus';
 import { SettingsDialog } from '../features/connection/SettingsDialog';
 import { PromptPanel, type PromptTab } from '../features/prompt/PromptPanel';
+import { usePromptEdits } from '../features/prompt/usePromptEdits';
 import { Comparison } from '../features/review/Comparison';
 import { PreviewCard } from '../features/review/PreviewCard';
 import { TopBar } from '../layout/TopBar';
@@ -21,10 +22,9 @@ import { useProjectSpecs } from './useProjectSpecs';
 import dialogs from './dialogs.module.css';
 
 type Modal =
-  | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' | 'final' }
+  | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' }
   | { type: 'confirm'; title: string; description: string; action: string; run: () => void }
   | { type: 'image'; src: string; label: string }
-  | { type: 'templates'; title: string; items: TemplateSummary[] }
   | { type: 'optimizer'; suggestion: OptimizerSuggestion };
 
 function previewApproved(project: Project): Project {
@@ -53,7 +53,8 @@ export function Workbench() {
     initialized, gpuScan, selectAngle, selectSlot } = useWorkbench();
   const [modal, setModal] = useState<Modal | null>(null);
   const [commonTab, setCommonTab] = useState(false);
-  const [promptHeight, setPromptHeight] = useState(142);
+  const [promptHeight, setPromptHeight] = useState(174);
+  const promptEditor = usePromptEdits();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const blockerId = useId();
@@ -141,7 +142,10 @@ export function Workbench() {
   }
 
   function edit(command: EditCommand) {
-    if (opened) void run('更新任务失败', async () => { await window.api.edit.apply(opened.id, command); });
+    if (opened) void run('更新任务失败', async () => {
+      if (command.type === 'setOutfitType') await promptEditor.flush(opened.id);
+      await window.api.edit.apply(opened.id, command);
+    });
   }
 
   function changeOutfit(outfit: OutfitType) {
@@ -153,7 +157,8 @@ export function Workbench() {
     } else apply();
   }
 
-  function enqueue(target: Project, angles: Angle[], simulateBack = false) {
+  async function enqueue(target: Project, angles: Angle[], simulateBack = false) {
+    await promptEditor.flush(target.id);
     return window.api.generation.enqueue(target.id, { kind: 'fitting', angles, ...(simulateBack && { candidates: 1 }) });
   }
 
@@ -173,15 +178,6 @@ export function Workbench() {
   async function exportPng(target: Project) {
     const angles = ANGLES.filter((item) => target.angles[item].enabled && target.angles[item].review === 'approved');
     await window.api.exporter.run(target.id, { angles, dir: null, contactSheet: false, allowUnapproved: false });
-  }
-
-  function showTemplates(kind: 'fitting' | 'output') {
-    void run('读取模板失败', async () => {
-      const templates = await window.api.templates.list();
-      open({ type: 'templates', title: kind === 'fitting' ? '换装模板' : '出片模板',
-        items: templates.filter((item) => item.kind === kind &&
-          (item.outfitTypes === null || (project && item.outfitTypes.includes(project.outfitType)))) });
-    });
   }
 
   function optimize() {
@@ -314,20 +310,6 @@ export function Workbench() {
     overlay = <Dialog title="全屏对照" close={close} wide><Comparison project={project} angle={angle} preview={specs?.previews[angle]} /></Dialog>;
   } else if (modal?.type === 'image') {
     overlay = <Dialog title={modal.label} close={close}><ReferenceInspection src={modal.src} label={modal.label} /></Dialog>;
-  } else if (modal?.type === 'final') {
-    const spec = specs?.previews[angle];
-    overlay = <Dialog title={`最终提示词 · ${ANGLE_LABEL[angle]}`} close={close}>
-      {spec ? <><pre className={dialogs.finalText}>{spec.prompt || '暂无提示词'}</pre>
-        {spec.inputs.length > 0 && <ul className={dialogs.templateList}>
-          {spec.inputs.map(({ picture, label }) => <li key={picture}>P{picture} · {label}</li>)}
-        </ul>}</> : <p>当前角度暂无可预览的提示词。</p>}
-    </Dialog>;
-  } else if (modal?.type === 'templates') {
-    overlay = <Dialog title={modal.title} close={close}>
-      {modal.items.length ? <ul className={dialogs.templateList}>
-        {modal.items.map(({ id, name }) => <li key={id}>{name}</li>)}
-      </ul> : <p>当前品类暂无可用模板。</p>}
-    </Dialog>;
   } else if (modal?.type === 'optimizer') {
     overlay = <Dialog title="AI 优化建议" close={close}>
       <p>{modal.suggestion.summaryZh}</p><pre className={dialogs.finalText}>{modal.suggestion.text}</pre>
@@ -365,9 +347,9 @@ export function Workbench() {
               onCompare={() => { changeAngle(item); open({ type: 'compare' }); }} />;
           })}
         </div>
-        <PromptPanel prompt={project.prompt} tab={commonTab ? 'common' : angle} height={promptHeight} onTab={selectTab}
-          onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))}
-          onTemplate={showTemplates} onOptimize={optimize} onFinal={() => open({ type: 'final' })} />
+        <PromptPanel key={project.id} project={project} angle={angle} editor={promptEditor}
+          tab={commonTab ? 'common' : angle} height={promptHeight} onTab={selectTab}
+          onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))} onOptimize={optimize} />
         <div className={styles.bottom}>
           {waitingCount(queue, project.id) > 0 && <span role="status">等待 ComfyUI 恢复</span>}
           {actualDemoJob && <span data-testid="gen-status" className={styles.srOnly} role="status">
