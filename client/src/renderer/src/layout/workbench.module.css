@@ -5,7 +5,7 @@
   background: #f5f3f6;
 }
 .projectPicker { max-width: min(330px, 72vw); }
-.projectPicker > div > button { font-size: clamp(18px, 1.7vw, 27px); padding: 4px 5px; border-color: transparent; text-align: left; white-space: normal; }
+.projectPicker > div > button { font-size: var(--fs-display); line-height: var(--lh-display); padding: 4px 5px; border-color: transparent; text-align: left; white-space: normal; }
 .projectPicker > div > button > span { overflow-wrap: anywhere; }
 .projectPicker > div > button > svg { flex: none; }
 .projectPicker [aria-controls] + div { width: max-content; max-width: min(380px, 85vw); }
@@ -26,7 +26,8 @@
 .segment button:focus-visible { outline-offset: -3px; }
 .segment button[aria-pressed="true"]:not(:disabled) { background: var(--blue); color: white; }
 .topActions { margin-left: auto; justify-content: flex-end; }
-.demo { font-size: 12px; color: #704705; background: var(--amber-soft); border-radius: var(--radius-sm); padding: 4px 7px; white-space: nowrap; }
+.topActions button { font-size: var(--fs-body); line-height: var(--lh-body); }
+.demo { font-size: var(--fs-caption); line-height: var(--lh-caption); color: #704705; background: var(--amber-soft); border-radius: var(--radius-sm); padding: 4px 7px; white-space: nowrap; }
 .queueRow { padding: var(--space-2); }
 .queueRow strong { display: block; }
 .queueRow span { color: var(--muted); }
@@ -37,7 +38,7 @@
 .workspace { min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: 14px var(--space-4) var(--space-3); gap: var(--space-3); overflow-y: auto; }
 .previews { flex: 1; min-height: 178px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); flex: none; }
-.bottom > button, .generate > button { min-height: 43px; padding-inline: var(--space-5); font-size: 15px; }
+.bottom > button, .generate > button { min-height: 50px; padding-inline: var(--space-5); }
 .generate { position: relative; }
 .blockers {
   display: none; position: absolute; z-index: 3; right: 0; bottom: calc(100% + 5px); width: max-content; max-width: min(380px, 70vw);
@@ -47,12 +48,19 @@
 .blockers ul { padding-left: var(--space-5); margin: var(--space-1) 0 0; }
 .notification { position: fixed; bottom: 64px; right: var(--space-5); z-index: 4; width: max-content; max-width: min(440px, calc(100% - 40px)); }
 .noticeStack { display: grid; gap: var(--space-2); }
-@media (max-width: 1170px) {
+@media (max-width: 1320px) {
   .topBar { gap: var(--space-2) var(--space-3); }
   .outfit { padding-left: var(--space-3); }
   .outfit select { min-width: 100px; }
   .topActions { gap: var(--space-2); }
-  .projectPicker > div > button { font-size: 18px; }
+  .projectPicker > div > button { font-size: var(--fs-heading); line-height: var(--lh-heading); }
+}
+@media (1200px <= width <= 1320px) {
+  .topBar { flex-wrap: nowrap; column-gap: var(--space-2); padding-inline: var(--space-4); }
+  .projectPicker { min-width: 0; }
+  .projectPicker > div > button > span { text-wrap: balance; }
+  .topActions { gap: var(--space-1); }
+  .topActions, .outfit, .connection { flex: none; }
 }
 @media (max-width: 980px) {
   .topBar { padding: var(--space-2) var(--space-3); }

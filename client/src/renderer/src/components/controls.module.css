@@ -3,13 +3,14 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 34px;
+  min-height: 40px;
   padding: 5px var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface-raised);
   font-weight: 600;
-  line-height: 1.35;
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
 }
 .button:not(:disabled):hover, .popupTrigger:hover { background: #edecf2; }
 .button:disabled { opacity: .47; }
@@ -18,8 +19,8 @@
 .button.outline { border-color: var(--blue); color: var(--blue); background: transparent; }
 .button.outline:not(:disabled):hover, .button.text:not(:disabled):hover { background: var(--blue-soft); }
 .button.text { border-color: transparent; color: var(--blue); background: transparent; }
-.button.icon { width: 34px; min-width: 34px; color: var(--text); padding: 0; }
-.badge { display: inline-block; padding: 2px 6px; border-radius: var(--radius-sm); font-size: 12px; line-height: 1.35; }
+.button.icon { width: 36px; min-width: 36px; color: var(--text); padding: 0; }
+.badge { display: inline-block; padding: 1px 6px; border-radius: var(--radius-sm); font-size: var(--fs-body); line-height: var(--lh-body); }
 .neutral { color: var(--muted); background: #eaeaf0; }
 .blue { color: #1234c0; background: var(--blue-soft); }
 .green { color: var(--green); background: var(--green-soft); }
@@ -46,17 +47,17 @@
 .dialog::backdrop { background: #27263837; }
 .dialogHeader, .dialogFooter { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-6); flex: none; }
 .dialogHeader { justify-content: space-between; border-bottom: 1px solid var(--border); }
-.dialogHeader h2 { font-size: 23px; }
+.dialogHeader h2 { font-size: var(--fs-heading); line-height: var(--lh-heading); }
 .dialogBody { padding: var(--space-5) var(--space-6); overflow: auto; }
 .wide .dialogBody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dialogFooter { justify-content: flex-end; border-top: 1px solid var(--border); }
-.dialogFooter button { min-width: 94px; }
+.dialogFooter button { min-width: 104px; min-height: 44px; }
 .error, .toast { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius); }
 .error { background: var(--red-soft); color: var(--red); border: 1px solid #e9b5b9; }
 .error > svg { flex: none; margin-top: 2px; }
 .error > div { flex: 1; min-width: 0; display: grid; gap: var(--space-1); }
 .error pre { margin: var(--space-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.error summary { font-size: 12px; }
+.error summary { font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .toast { align-items: center; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--border); }
 .progress { display: block; width: 100%; height: 7px; border: 0; border-radius: 7px; overflow: hidden; background: #e0e5fc; }
 .progress::-webkit-progress-bar { background: #e0e5fc; }

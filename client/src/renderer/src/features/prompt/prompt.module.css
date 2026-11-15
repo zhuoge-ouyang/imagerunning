@@ -8,11 +8,11 @@
 .grip:hover::after, .grip:focus-visible::after { background: var(--blue); }
 .row, .actions, .tabs { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .row { justify-content: space-between; }
-.row h2 { font-size: 20px; }
-.row button { min-height: 28px; font-size: 13px; padding-block: 2px; }
+.row h2 { font-size: var(--fs-subtitle); line-height: var(--lh-subtitle); }
+.row button { min-height: 32px; font-size: var(--fs-body); line-height: var(--lh-body); padding-block: 2px; }
 .row .final { padding-inline: 4px; }
 .tabs { gap: var(--space-1); }
 .tabs button { padding-inline: 10px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); background: none; }
 .tabs button[aria-selected="true"] { color: var(--blue); background: var(--blue-soft); font-weight: 700; }
 .textBox { min-height: 0; flex: 1; }
-.textBox textarea { display: block; width: 100%; height: 100%; resize: none; cursor: text; }
+.textBox textarea { display: block; width: 100%; height: 100%; padding-block: var(--space-1); resize: none; cursor: text; font-size: var(--fs-label); line-height: var(--lh-label); }
