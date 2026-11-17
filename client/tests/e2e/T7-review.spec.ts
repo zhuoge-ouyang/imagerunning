@@ -231,8 +231,9 @@ test('真实模式与模拟 ComfyUI 完成生成、审核、返修重做及不�
       await repair.getByRole('textbox').fill('对照正面修正色差');
       await repair.getByRole('button', { name: '标记需返修', exact: true }).click();
       await expect(side.getByText('对照正面修正色差')).toBeVisible();
-      await side.getByRole('switch').click();
-      await expect(side.getByRole('switch')).toBeChecked();
+      const frontReference = side.getByRole('switch', { name: '加入已通过的正面成片' });
+      await frontReference.click();
+      await expect(frontReference).toBeChecked();
       await expect.poll(() => page.evaluate(async (id) =>
         (await window.api.generation.preview(id, 'side')).inputs.some(({ key, role }) =>
           key === 'result:front' && role === 'consistency'), id)).toBe(true);

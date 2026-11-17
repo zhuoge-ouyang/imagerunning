@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Download, Plus } from 'lucide-react';
 import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
@@ -12,6 +12,7 @@ import { SettingsDialog } from '../features/connection/SettingsDialog';
 import { readyOptimizerProfile, useGarmentOptimizer } from '../features/optimizer/GarmentOptimizer';
 import { PromptPanel, type PromptTab } from '../features/prompt/PromptPanel';
 import { usePromptEdits } from '../features/prompt/usePromptEdits';
+import { usePromptHeight } from '../features/prompt/usePromptHeight';
 import { Comparison } from '../features/review/Comparison';
 import { ExportDialog } from '../features/review/ExportDialog';
 import { PreviewCard } from '../features/review/PreviewCard';
@@ -57,11 +58,12 @@ export function Workbench() {
     initialized, gpuScan, selectAngle, selectSlot } = useWorkbench();
   const [modal, setModal] = useState<Modal | null>(null);
   const [commonTab, setCommonTab] = useState(false);
-  const [promptHeight, setPromptHeight] = useState(174);
+  const promptHeight = usePromptHeight();
   const promptEditor = usePromptEdits();
   const optimizer = useGarmentOptimizer(promptEditor);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeEntry] = useState<{ message: string } | null>(null);
+  const setNotice = useCallback((message: string) => setNoticeEntry(message ? { message } : null), []);
   const blockerId = useId();
   const [demoJob, setDemoJob] = useState<{ projectId: Id; id: Id }>();
   const [approvedSceneId, setApprovedSceneId] = useState<Id>();
@@ -78,6 +80,11 @@ export function Workbench() {
 
   useEffect(connectWorkbench, []);
   useReviewNotifications(setNotice);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNoticeEntry(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   useEffect(() => { setCommonTab(false); }, [opened?.id, angle]);
 
   const dismissFailure = () => useWorkbench.setState({ failure: null });
@@ -345,6 +352,10 @@ export function Workbench() {
       onOutfit={changeOutfit} onSettings={() => {
         if (settings) open({ type: 'settings' });
       }} />
+    {((failure && !gpuScan && !modal) || notice) && <div className={`${styles.notification} ${styles.noticeStack}`}>
+      {failure && !gpuScan && !modal && <ErrorNotice {...failure} onClose={dismissFailure} />}
+      {notice && <Toast onClose={() => setNotice('')}>{notice.message}</Toast>}
+    </div>}
     {project ? <main className={styles.main}>
       <ReferenceMatrix key={project.id} project={project} selected={slot} onSelect={selectSlot}
         onError={reportFailure} onNotice={setNotice}
@@ -383,8 +394,8 @@ export function Workbench() {
           })}
         </div>
         <PromptPanel key={project.id} project={project} angle={angle} editor={promptEditor}
-          tab={commonTab ? 'common' : angle} height={promptHeight} onTab={selectTab}
-          onResize={(height) => setPromptHeight(Math.max(106, Math.min(340, height)))}
+          tab={commonTab ? 'common' : angle} height={promptHeight.height} maxHeight={promptHeight.maxHeight} onTab={selectTab}
+          onResize={promptHeight.resize}
           canOptimize={!opening && !busy && !!readyOptimizerProfile(settings?.optimizer)}
           onOptimize={(action, garmentId, text) => optimizer.start(action, project.id, garmentId, text)} />
         <div className={styles.bottom}>
@@ -410,10 +421,6 @@ export function Workbench() {
         {initialized && <Button variant="primary" onClick={() => open({ type: 'new' })}><Plus size={17} />新建任务</Button>}
       </section>
     </main>}
-    {((failure && !gpuScan && !modal) || notice) && <div className={`${styles.notification} ${styles.noticeStack}`}>
-      {failure && !gpuScan && !modal && <ErrorNotice {...failure} onClose={dismissFailure} />}
-      {notice && <Toast onClose={() => setNotice('')}>{notice}</Toast>}
-    </div>}
     {overlay ?? optimizer.dialog}
   </div>;
 }

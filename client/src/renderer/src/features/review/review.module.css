@@ -13,7 +13,9 @@
 .missing svg { opacity: .65; }
 .info { padding: 0 var(--space-3) var(--space-2); flex: none; }
 .heading { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; text-align: center; }
-.heading h2 { font-size: var(--fs-label); line-height: var(--lh-label); }
+.heading h2 { font-size: var(--fs-label); line-height: var(--lh-label); white-space: nowrap; }
+.headingMain { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--space-2); }
+.angleSwitch { white-space: nowrap; font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .heading button { min-height: 36px; }
 .actions, .refRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .actions { justify-content: space-between; min-height: 36px; border-top: 1px solid var(--border); padding: 3px 0; }
@@ -33,20 +35,20 @@
   font-size: var(--fs-caption); line-height: var(--lh-caption); margin-bottom: 3px;
 }
 .consistency { padding-top: var(--space-1); font-size: var(--fs-caption); line-height: var(--lh-caption); }
-.consistency label, .checklist label > span, .exportOptions label { display: flex; align-items: center; gap: var(--space-2); }
-.consistency label:has(input:disabled) { color: var(--muted); }
-.consistency input {
+.consistency label, .angleSwitch, .checklist label > span, .exportOptions label { display: flex; align-items: center; gap: var(--space-2); }
+:is(.consistency label, .angleSwitch):has(input:disabled) { color: var(--muted); }
+:is(.consistency, .angleSwitch) input {
   appearance: none; position: relative; width: 28px; height: 16px; margin: 0; padding: 0;
   border: 1px solid var(--border-strong); border-radius: 10px; background: var(--border);
 }
-.consistency input::before {
+:is(.consistency, .angleSwitch) input::before {
   content: ""; display: block; position: absolute; top: 2px; left: 2px;
   width: 10px; height: 10px; border-radius: 50%; background: white;
 }
-.consistency input:checked { border-color: var(--blue); background: var(--blue); }
-.consistency input:checked::before { left: 14px; }
-.consistency input:disabled { opacity: .52; }
-.consistency input, .checklist input, .exportOptions input, .slider input { accent-color: var(--blue); flex: none; }
+:is(.consistency, .angleSwitch) input:checked { border-color: var(--blue); background: var(--blue); }
+:is(.consistency, .angleSwitch) input:checked::before { left: 14px; }
+:is(.consistency, .angleSwitch) input:disabled { opacity: .52; }
+:is(.consistency, .angleSwitch) input, .checklist input, .exportOptions input, .slider input { accent-color: var(--blue); flex: none; }
 .consistency small, .needsReview, .exportWarning { color: var(--amber); }
 
 .repairNote, .exportOptions, .exportDone { display: grid; gap: var(--space-2); }
