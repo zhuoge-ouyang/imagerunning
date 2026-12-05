@@ -49,6 +49,7 @@ async function setup() {
   const config = async (checkOnStartup: boolean) => {
     await writeFile(join(userData, 'config.json'), JSON.stringify({
       dataDir,
+      imageGen: { engine: 'comfy' },
       comfy: { url: mock.url, autoStart: false },
       gpu: { checkOnStartup, watchPorts: [external.port] },
     }));

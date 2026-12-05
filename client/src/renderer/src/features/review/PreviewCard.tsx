@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, History, Image as ImageIcon, Maximize2, RotateCcw } from 'lucide-react';
+import { Check, History, Image as ImageIcon, Maximize2, RotateCcw, Video } from 'lucide-react';
 import { ANGLE_LABEL } from '@shared/constants';
 import { assetUrl } from '@shared/ipc';
 import type { Angle, AngleReadiness, AngleState, Id, JobPhase, JobProgress, JobSpec, QueueItem, Result, StaleReason } from '@shared/types';
@@ -45,10 +45,11 @@ interface PreviewProps {
   onHistory: () => void;
   onCancel: (id: Id) => void;
   onCompare: () => void;
+  onMakeVideo?: () => void;
 }
 
 export function PreviewCard({ projectId, angle, active, angleState, readiness, result, resultSpec, candidates, preview, job,
-  busy, stale, frontReference, onSelect, onCandidate, onApprove, onRegenerate, onRepair, onHistory, onCancel, onCompare }: PreviewProps) {
+  busy, stale, frontReference, onSelect, onCandidate, onApprove, onRegenerate, onRepair, onHistory, onCancel, onCompare, onMakeVideo }: PreviewProps) {
   const [changingAngle, setChangingAngle] = useState(false);
   const label = ANGLE_LABEL[angle];
   const running = job && job.status !== 'queued';
@@ -105,6 +106,8 @@ export function PreviewCard({ projectId, angle, active, angleState, readiness, r
           <Button variant="text" disabled={busy} onClick={onRepair}>{angleState.review === 'needs_fix' ? '编辑备注' : '需返修'}</Button>
           <Button variant="text" disabled={busy || !readiness?.ready} title={readiness?.blockers.map(({ message }) => message).join('\n')}
             onClick={onRegenerate}><RotateCcw size={15} />重做此图</Button>
+          {onMakeVideo && <Button variant="text" disabled={busy} title="以这张试穿成片作为首帧，调用云端 PRO 6000 生成有声视频"
+            onClick={onMakeVideo}><Video size={15} />生视频</Button>}
         </div>}
       </div>
       {angleState.review === 'needs_fix' && angleState.reviewNote && (

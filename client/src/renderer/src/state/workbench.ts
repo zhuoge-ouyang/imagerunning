@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { StudioError, makeError } from '@shared/errors';
 import type {
-  Angle, AppErrorShape, AppInfo, AppSettings, ConnectionReport, DamagedProject, GpuScan, Id, JobProgress, Project,
-  ProjectSummary, QueueSnapshot, RefKey,
+  Angle, AppErrorShape, AppInfo, AppSettings, CloudMachineStatus, ConnectionReport, DamagedProject, GpuScan, Id, JobProgress, Project,
+  ProjectSummary, QueueSnapshot, RefKey, VideoJob,
 } from '@shared/types';
 
 export interface Failure {
@@ -24,6 +24,8 @@ interface WorkbenchState {
   progress: Record<Id, JobProgress>;
   connection: ConnectionReport | null;
   gpuScan: GpuScan | null;
+  cloudMachine: CloudMachineStatus | null;
+  videoJobs: VideoJob[];
   failure: Failure | null;
   selectAngle: (angle: Angle) => void;
   selectSlot: (slot: RefKey) => void;
@@ -43,6 +45,8 @@ export const useWorkbench = create<WorkbenchState>((set) => ({
   progress: {},
   connection: null,
   gpuScan: null,
+  cloudMachine: null,
+  videoJobs: [],
   failure: null,
   selectAngle: (angle) => set({ angle }),
   selectSlot: (slot) => set({ slot }),
@@ -126,14 +130,18 @@ export function connectWorkbench() {
     ),
     api.on('comfy:status', (connection) => useWorkbench.setState({ connection })),
     api.on('gpu:occupied', (gpuScan) => useWorkbench.setState({ gpuScan })),
+    api.on('video:machine', (cloudMachine) => useWorkbench.setState({ cloudMachine })),
+    api.on('video:jobs', ({ jobs }) => useWorkbench.setState({ videoJobs: jobs })),
   ];
 
   async function initialize() {
     try {
-      const [info, settings, list] = await Promise.all([api.app.info(), api.settings.get(), api.projects.list()]);
+      const [info, settings, list, cloudMachine, videoJobs] = await Promise.all([
+        api.app.info(), api.settings.get(), api.projects.list(), api.video.status(), api.video.listJobs(),
+      ]);
       if (!alive) return;
       const projects = listReceived ? useWorkbench.getState().projects : list;
-      useWorkbench.setState({ info, settings, projects });
+      useWorkbench.setState({ info, settings, projects, cloudMachine, videoJobs });
       const initial = projects.find(({ id }) => id === settings.ui.lastProjectId) ?? projects[0];
       if (initial) await openProject(initial.id);
       if (info.demo && alive) {

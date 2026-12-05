@@ -13,6 +13,7 @@ import { makeError, StudioError } from '@shared/errors';
 import type { OptimizerSuggestion } from '@shared/ipc';
 import type {
   Angle,
+  CloudMachineStatus,
   ConnectionReport,
   Garment,
   GarmentCategory,
@@ -32,6 +33,7 @@ import type {
   Readiness,
   Result,
   Sha256,
+  VideoJob,
   ViewSlot,
 } from '@shared/types';
 import { createRealBackend, type MainBackend } from '../backend';
@@ -568,5 +570,93 @@ export function createDemoBackend(store: MemoryProjectStore): MainBackend {
         return suggestion(sample.text, `根据「${text.trim()}」润色：${sample.summaryZh}（演示，未调用云端）`, 'demo-text');
       },
     },
+    video: (() => {
+      let demoMachine: CloudMachineStatus = {
+        phase: 'stopped',
+        sessionName: 'garment-video',
+        gpu: 'G4',
+        highMem: true,
+        comfyUrl: null,
+        gpuDeviceName: null,
+        gpuVramGB: null,
+        usage: { balance: 1000, rateHourly: 0, activeAssignments: 0, fetchedAt: nowIso() },
+        auth: { authenticated: true, email: 'demo@example.com', detail: null },
+        idleShutdownAt: null,
+        message: '已关机（演示，0 计费）',
+        lastError: null,
+        logs: [],
+        updatedAt: nowIso(),
+      };
+      const demoJobs: VideoJob[] = [];
+      const emit = () => {
+        demoMachine = { ...demoMachine, updatedAt: nowIso() };
+        broadcast('video:machine', structuredClone(demoMachine));
+        return structuredClone(demoMachine);
+      };
+      return {
+        status: async () => structuredClone(demoMachine),
+        refresh: async () => emit(),
+        beginAuth: async () => ({ authUrl: 'https://accounts.google.com/o/oauth2/auth?demo=1' }),
+        completeAuth: async () => emit(),
+        startMachine: async () => {
+          demoMachine = {
+            ...demoMachine,
+            phase: 'ready',
+            comfyUrl: 'https://demo-h3.trycloudflare.com',
+            gpuDeviceName: 'NVIDIA RTX PRO 6000 (演示)',
+            gpuVramGB: 96,
+            message: '云端机器已开机就绪（演示）',
+          };
+          return emit();
+        },
+        stopMachine: async () => {
+          demoMachine = {
+            ...demoMachine,
+            phase: 'stopped',
+            comfyUrl: null,
+            gpuDeviceName: null,
+            gpuVramGB: null,
+            idleShutdownAt: null,
+            message: '已关机（演示，0 计费）',
+          };
+          return emit();
+        },
+        restartMachine: async () => emit(),
+        listJobs: async (projectId) =>
+          structuredClone(projectId ? demoJobs.filter((j) => j.projectId === projectId) : demoJobs),
+        enqueue: async (input) => {
+          const project = await store.get(input.projectId);
+          const job: VideoJob = {
+            id: ulid(),
+            projectId: project.id,
+            projectName: project.name,
+            angle: input.angle ?? null,
+            sourceAssetId: input.sourceAssetId,
+            sourceLabel: input.sourceLabel ?? '试穿成片',
+            prompt: input.prompt,
+            width: input.width ?? 768,
+            height: input.height ?? 1152,
+            length: input.length ?? 124,
+            steps: input.steps ?? 8,
+            seed: input.seed ?? 20261205,
+            status: 'done',
+            phaseText: '已完成（演示）',
+            progress: 1,
+            outputFile: null,
+            videoUrl: null,
+            durationMs: 1200,
+            error: null,
+            createdAt: nowIso(),
+            startedAt: nowIso(),
+            finishedAt: nowIso(),
+          };
+          demoJobs.unshift(job);
+          broadcast('video:jobs', { jobs: structuredClone(demoJobs) });
+          return structuredClone(job);
+        },
+        cancelJob: async () => undefined,
+        openVideoFolder: async () => undefined,
+      };
+    })(),
   };
 }

@@ -6,7 +6,7 @@
  * - API Key 按服务配置分别用 Electron safeStorage 加密，存在 userData/secrets.json（决策 D13）；
  *   界面永远拿不到明文，设置里只有每个配置的 hasKey 标记。
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, safeStorage } from 'electron';
@@ -18,6 +18,29 @@ import { defaultSettings, mergeSettings } from './pure';
 
 const CONFIG_FILE = 'config.json';
 const SECRETS_FILE = 'secrets.json';
+/** secrets.json 中为 Nano Banana 自定义生图密钥保留的键名 */
+const NANOBANANA_SECRET_KEY = '__nanobanana__';
+
+export interface ResolvedNanoBananaKey {
+  key: string;
+  source: 'custom' | 'default_file';
+}
+
+function effectiveDefaultKeyFile(configuredPath: string): string {
+  const envOverride = process.env['STUDIO_NANOBANANA_KEY_FILE'];
+  if (envOverride !== undefined) return envOverride.trim();
+  return configuredPath.trim();
+}
+
+function readKeyFromFileSync(filePath: string): string | null {
+  if (!filePath || !existsSync(filePath)) return null;
+  try {
+    const value = readFileSync(filePath, 'utf8').trim();
+    return value || null;
+  } catch {
+    return null;
+  }
+}
 
 /** secrets.json：服务配置 id → safeStorage 加密结果（base64） */
 interface SecretsFile {
@@ -133,11 +156,14 @@ async function writeSecrets(secrets: SecretsFile): Promise<void> {
   }
 }
 
-/** 每个服务配置的 hasKey 以密钥文件里是否有对应条目为准 */
+/** 每个服务配置的 hasKey 与 Nano Banana 密钥状态均以实际存储为准 */
 function applyKeyFlags(settings: AppSettings, secrets: SecretsFile): void {
   for (const profile of settings.optimizer.profiles) {
     profile.hasKey = Object.hasOwn(secrets.keys, profile.id);
   }
+  settings.imageGen.nanobanana.hasCustomKey = Object.hasOwn(secrets.keys, NANOBANANA_SECRET_KEY);
+  const keyFile = effectiveDefaultKeyFile(settings.imageGen.nanobanana.defaultKeyFile);
+  settings.imageGen.nanobanana.hasDefaultKeyFile = readKeyFromFileSync(keyFile) !== null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -233,6 +259,7 @@ export function updateSettings(patch: DeepPartial<AppSettings>): Promise<AppSett
     const next = mergeSettings(current, patch);
     const secrets = await readSecrets();
     const liveIds = new Set(next.optimizer.profiles.map((profile) => profile.id));
+    liveIds.add(NANOBANANA_SECRET_KEY);
     const staleIds = Object.keys(secrets.keys).filter((id) => !liveIds.has(id));
     if (staleIds.length > 0) {
       for (const id of staleIds) delete secrets.keys[id];
@@ -296,6 +323,66 @@ export async function getOptimizerKey(profileId: Id): Promise<string | null> {
         recovery: '在「全局设置 › 提示词优化」里给这个服务配置重新填写 API Key。',
       }),
     );
+  }
+}
+
+/** 只写不读：为 Nano Banana 生图保存自定义加密 API Key；传 null 清除自定义密钥并回退默认密钥文件 */
+export function setNanoBananaKey(key: string | null): Promise<AppSettings> {
+  return serialized(async () => {
+    const current = await ensureLoaded();
+    const secrets = await readSecrets();
+    if (key === null) {
+      delete secrets.keys[NANOBANANA_SECRET_KEY];
+    } else {
+      if (typeof key !== 'string' || key.trim() === '') {
+        throw new StudioError(
+          makeError('INVALID_COMMAND', 'setNanoBananaKey 收到空的 API Key', {
+            message: 'API Key 不能为空。',
+            recovery: '填写 API Key 后再保存；要清除自定义密钥并恢复默认密钥文件，请点击「清除自定义密钥」。',
+          }),
+        );
+      }
+      if (!safeStorage.isEncryptionAvailable()) throw encryptionUnavailable();
+      secrets.keys[NANOBANANA_SECRET_KEY] = safeStorage.encryptString(key.trim()).toString('base64');
+    }
+    await writeSecrets(secrets);
+    const next = structuredClone(current);
+    applyKeyFlags(next, secrets);
+    await persist(next);
+    cached = next;
+    return structuredClone(next);
+  });
+}
+
+/**
+ * 内部函数：解析当前生效的 Nano Banana API Key（优先自定义加密密钥，其次默认密钥文件）。
+ * 严禁暴露给 IPC 或写入日志。
+ */
+export async function resolveNanoBananaKey(settings?: AppSettings): Promise<ResolvedNanoBananaKey | null> {
+  const current = settings ?? (await ensureLoaded());
+  const secrets = await readSecrets();
+  const custom = secrets.keys[NANOBANANA_SECRET_KEY];
+  if (custom) {
+    if (!safeStorage.isEncryptionAvailable()) throw encryptionUnavailable();
+    try {
+      const decrypted = safeStorage.decryptString(Buffer.from(custom, 'base64')).trim();
+      if (decrypted) return { key: decrypted, source: 'custom' };
+    } catch (err) {
+      throw new StudioError(
+        makeError('NANOBANANA_AUTH', `${secretsPath()}（Nano Banana）\n${describe(err)}`, {
+          message: '已保存的 Nano Banana 自定义 API Key 无法解密。',
+          recovery: '在「全局设置 › 生图模型」里重新填写 API Key 或清除后使用默认密钥文件。',
+        }),
+      );
+    }
+  }
+  const keyFile = effectiveDefaultKeyFile(current.imageGen.nanobanana.defaultKeyFile);
+  if (!keyFile) return null;
+  try {
+    const text = (await readFile(keyFile, 'utf8')).trim();
+    return text ? { key: text, source: 'default_file' } : null;
+  } catch {
+    return null;
   }
 }
 

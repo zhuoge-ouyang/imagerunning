@@ -46,6 +46,8 @@ export async function inspectConnection(url: string, model: ModelConfig, managed
     device: null,
     comfyVersion: null,
     managedByApp,
+    engine: 'comfy',
+    model: model.unet,
   };
 
   let client: ComfyClient;

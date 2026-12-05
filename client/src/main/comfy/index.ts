@@ -2,7 +2,8 @@ import { makeError, StudioError } from '@shared/errors';
 import type { ConnectionReport, GpuScan } from '@shared/types';
 import { broadcast } from '../ipc/events';
 import { resumeGenerationRecovery } from '../generation';
-import { getSettings } from '../settings';
+import { inspectNanoBananaConnection } from '../generation/nanobanana';
+import { getSettings, resolveNanoBananaKey } from '../settings';
 import { inspectConnection } from './connection';
 import { releaseOccupant, scanGpu } from './gpu';
 import { ensureService, managesUrl, readLogTail, serializeProcessAction, stopManagedService } from './process';
@@ -10,8 +11,14 @@ import { ensureService, managesUrl, readLogTail, serializeProcessAction, stopMan
 let lastScan: GpuScan | null = null;
 
 export async function check(): Promise<ConnectionReport> {
-  const { comfy } = await getSettings();
-  const report = await inspectConnection(comfy.url, comfy.model, managesUrl(comfy.url));
+  const settings = await getSettings();
+  const report = settings.imageGen.engine === 'nanobanana'
+    ? await inspectNanoBananaConnection(
+        settings.imageGen.nanobanana,
+        await resolveNanoBananaKey(settings),
+        settings.optimizer.proxy,
+      )
+    : await inspectConnection(settings.comfy.url, settings.comfy.model, managesUrl(settings.comfy.url));
   broadcast('comfy:status', report);
   if (report.ok) resumeGenerationRecovery();
   return report;
@@ -59,7 +66,11 @@ export async function gpuRelease(occupantId: string, mode: 'free' | 'close', con
 
 /** Called by the real-mode startup path after the renderer is ready to receive events. */
 export async function initializeComfy(): Promise<void> {
-  const { comfy, gpu } = await getSettings();
+  const { comfy, gpu, imageGen } = await getSettings();
+  if (imageGen.engine === 'nanobanana') {
+    await check();
+    return;
+  }
   const checks = [comfy.autoStart ? start() : check()];
   const results = await Promise.allSettled([...checks, ...(gpu.checkOnStartup ? [gpuScan()] : [])]);
   const errors = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);

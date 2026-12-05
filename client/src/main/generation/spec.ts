@@ -2,9 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ANGLES, ANGLE_LABEL, LIMITS, refKey } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type {
-  Angle, Facing, GarmentId, JobInput, JobSpec, ModelConfig, Project, RefKey, Sha256, SpecHashes, ViewSlot, Warning,
+  Angle, AppSettings, Facing, GarmentId, JobInput, JobSpec, ModelConfig, Project, RefKey, Sha256, SpecHashes, ViewSlot, Warning,
 } from '@shared/types';
 import { compilePrompt } from '../prompt/compile';
+import { NANOBANANA_WORKFLOW_ID } from './nanobanana';
 import { WORKFLOW_ID } from './workflow';
 
 type Reference = Omit<JobInput, 'picture'> & { inferred: boolean };
@@ -123,7 +124,12 @@ function modelFacing(view: ViewSlot): Facing {
   return view.facing === 'left' ? 'right' : 'left';
 }
 
-export function compileSpec(project: Project, angle: Angle, model: ModelConfig): { spec: JobSpec; warnings: Warning[] } {
+export function compileSpec(
+  project: Project,
+  angle: Angle,
+  model: ModelConfig,
+  imageGen?: AppSettings['imageGen'],
+): { spec: JobSpec; warnings: Warning[] } {
   const { inputs, inferred } = allocateReferences(project, angle);
   const textOnly = project.garments.flatMap((garment) => {
     const slot = garment.views[angle];
@@ -141,13 +147,22 @@ export function compileSpec(project: Project, angle: Angle, model: ModelConfig):
     inputs,
     prompt: project.prompt,
   });
+  const useNanoBanana = imageGen?.engine === 'nanobanana';
+  const nb = imageGen?.nanobanana;
+  const effectiveModel: ModelConfig = useNanoBanana && nb
+    ? {
+        ...model,
+        unet: nb.model,
+        scheduler: `${nb.imageSize}|${nb.aspectRatio}|${nb.thinkingLevel}|${nb.responseMode}|${nb.googleSearch ? 'search' : 'nosearch'}`,
+      }
+    : { ...model };
   const parameters = {
     inputs,
     prompt: compiled.prompt,
     width: project.output.width,
     height: project.output.height,
-    workflowId: WORKFLOW_ID,
-    model: { ...model },
+    workflowId: useNanoBanana ? NANOBANANA_WORKFLOW_ID : WORKFLOW_ID,
+    model: effectiveModel,
   };
   return {
     spec: {

@@ -3,10 +3,18 @@
  */
 import type {
   Angle,
+  CloudGpuType,
   GarmentCategory,
   GarmentId,
   GarmentRole,
+  ImageGenEngine,
   ModelConfig,
+  NanoBananaAspectRatio,
+  NanoBananaAuthMode,
+  NanoBananaImageSize,
+  NanoBananaModelSpec,
+  NanoBananaResponseMode,
+  NanoBananaThinkingLevel,
   OptimizerApiKind,
   OptimizerPreset,
   OutfitType,
@@ -123,6 +131,145 @@ export const DEFAULT_MODEL_CONFIG: ModelConfig = {
   sampler: 'euler',
   scheduler: 'simple',
 };
+
+/** Nano Banana 云端生图默认值与 5 款官方模型能力矩阵（依据 Gemini v1beta 官方文档） */
+export const IMAGE_GEN_ENGINES: readonly ImageGenEngine[] = ['nanobanana', 'comfy'];
+export const NANOBANANA_AUTH_MODES: readonly NanoBananaAuthMode[] = ['google', 'bearer'];
+export const NANOBANANA_IMAGE_SIZES: readonly NanoBananaImageSize[] = ['512', '1K', '2K', '4K'];
+export const NANOBANANA_STANDARD_RATIOS: readonly Exclude<NanoBananaAspectRatio, 'auto'>[] = [
+  '1:1', '3:4', '4:3', '2:3', '3:2', '4:5', '5:4', '9:16', '16:9', '21:9',
+];
+export const NANOBANANA_EXTENDED_RATIOS: readonly Exclude<NanoBananaAspectRatio, 'auto'>[] = [
+  ...NANOBANANA_STANDARD_RATIOS, '1:4', '4:1', '1:8', '8:1',
+];
+export const NANOBANANA_ASPECT_RATIOS: readonly NanoBananaAspectRatio[] = ['auto', ...NANOBANANA_EXTENDED_RATIOS];
+export const NANOBANANA_THINKING_LEVELS: readonly NanoBananaThinkingLevel[] = ['auto', 'MINIMAL', 'MEDIUM', 'HIGH'];
+export const NANOBANANA_RESPONSE_MODES: readonly NanoBananaResponseMode[] = ['image_only', 'text_and_image'];
+
+export const NANOBANANA_MODELS: readonly NanoBananaModelSpec[] = [
+  {
+    id: 'gemini-nano-banana-2.1',
+    label: 'Nano Banana 2.1（主力推荐）',
+    shortLabel: 'NB 2.1',
+    summary: '最新主力，速度/画质/细节还原最均衡；最多 14 张参考图（10 物品 + 4 人物）',
+    imageSizes: ['1K', '2K', '4K'],
+    aspectRatios: NANOBANANA_EXTENDED_RATIOS,
+    thinkingLevels: ['MINIMAL', 'MEDIUM', 'HIGH'],
+    supportsGoogleSearch: true,
+    maxRefImages: 14,
+  },
+  {
+    id: 'gemini-3-pro-image',
+    label: 'Nano Banana Pro（精修顶配）',
+    shortLabel: 'NB Pro',
+    summary: '复杂构图、高难度细节与品牌一致性旗舰（内置深度思考，速度较慢、单价更高）',
+    imageSizes: ['1K', '2K', '4K'],
+    aspectRatios: NANOBANANA_STANDARD_RATIOS,
+    thinkingLevels: [],
+    supportsGoogleSearch: false,
+    maxRefImages: 14,
+  },
+  {
+    id: 'gemini-3.1-flash-image',
+    label: 'Nano Banana 2（支持 512 试稿）',
+    shortLabel: 'NB 2',
+    summary: '2.1 前代主力，支持 512px 低成本试稿与 14 种比例；最多 14 张参考图',
+    imageSizes: ['512', '1K', '2K', '4K'],
+    aspectRatios: NANOBANANA_EXTENDED_RATIOS,
+    thinkingLevels: ['MINIMAL', 'HIGH'],
+    supportsGoogleSearch: true,
+    maxRefImages: 14,
+  },
+  {
+    id: 'gemini-3.1-flash-lite-image',
+    label: 'Nano Banana 2 Lite（极速最便宜）',
+    shortLabel: 'NB 2 Lite',
+    summary: '速度最快、费用最低，支持 512px；注意：官方未针对多参考图换装优化',
+    imageSizes: ['512', '1K', '2K', '4K'],
+    aspectRatios: NANOBANANA_EXTENDED_RATIOS,
+    thinkingLevels: ['MINIMAL', 'HIGH'],
+    supportsGoogleSearch: false,
+    maxRefImages: 4,
+  },
+  {
+    id: 'gemini-2.5-flash-image',
+    label: 'Nano Banana 1（老版固定 1K）',
+    shortLabel: 'NB 1',
+    summary: '上一代老模型，仅固定约 1K 输出、不支持思考与画质档位，建议 ≤ 3 张参考图',
+    imageSizes: [],
+    aspectRatios: NANOBANANA_STANDARD_RATIOS,
+    thinkingLevels: [],
+    supportsGoogleSearch: false,
+    maxRefImages: 3,
+  },
+];
+
+const CUSTOM_FALLBACK_SPEC: NanoBananaModelSpec = {
+  id: 'custom',
+  label: '自定义模型',
+  shortLabel: '自定义',
+  summary: '自定义模型 ID：开放全部官方参数项，请确保对应接口与模型支持所选参数',
+  imageSizes: ['512', '1K', '2K', '4K'],
+  aspectRatios: NANOBANANA_EXTENDED_RATIOS,
+  thinkingLevels: ['MINIMAL', 'MEDIUM', 'HIGH'],
+  supportsGoogleSearch: true,
+  maxRefImages: 14,
+};
+
+/** 按模型 ID 查询能力规格（兼容 -preview 别名；未知自定义模型返回宽松能力表） */
+export function getNanoBananaModelSpec(modelId: string): NanoBananaModelSpec {
+  const id = modelId.trim().replace(/^models\//, '');
+  const exact = NANOBANANA_MODELS.find((item) => item.id === id);
+  if (exact) return exact;
+  if (id === 'gemini-3-pro-image-preview' || id === 'nano-banana-pro-preview') {
+    return NANOBANANA_MODELS[1]!;
+  }
+  if (id === 'gemini-3.1-flash-image-preview') {
+    return NANOBANANA_MODELS[2]!;
+  }
+  return { ...CUSTOM_FALLBACK_SPEC, id: id || 'custom', shortLabel: id || '自定义' };
+}
+
+export const NANOBANANA_DEFAULTS = {
+  engine: 'nanobanana' as ImageGenEngine,
+  baseUrl: 'https://generativelanguage.googleapis.com',
+  model: 'gemini-nano-banana-2.1',
+  authMode: 'google' as NanoBananaAuthMode,
+  imageSize: '2K' as NanoBananaImageSize,
+  aspectRatio: 'auto' as NanoBananaAspectRatio,
+  thinkingLevel: 'auto' as NanoBananaThinkingLevel,
+  responseMode: 'image_only' as NanoBananaResponseMode,
+  googleSearch: false,
+  defaultKeyFile: 'D:\\project\\chaichai\\key\\nanobanana_key.txt',
+  timeoutSec: 180,
+} as const;
+
+/** 云端视频机器默认值（Google Colab CLI + RTX PRO 6000 96GB） */
+export const CLOUD_GPU_TYPES: readonly CloudGpuType[] = ['G4', 'H100', 'A100', 'L4', 'T4'];
+
+export const CLOUD_GPU_OPTIONS: readonly { id: CloudGpuType; label: string }[] = [
+  { id: 'G4', label: 'G4 · RTX PRO 6000（96GB 显存，推荐）' },
+  { id: 'H100', label: 'H100（80GB 显存）' },
+  { id: 'A100', label: 'A100（40/80GB 显存）' },
+  { id: 'L4', label: 'L4（24GB 显存）' },
+  { id: 'T4', label: 'T4（16GB 显存）' },
+];
+
+export const CLOUD_VIDEO_DEFAULTS = {
+  wslDistro: 'Ubuntu-24.04',
+  colabBin: '/root/.local/bin/colab',
+  sessionName: 'garment-video',
+  gpu: 'G4' as CloudGpuType,
+  highMem: true,
+  idleShutdownMinutes: 5,
+  autoStopOnExit: true,
+  autoStartOnTask: true,
+  defaultWidth: 768,
+  defaultHeight: 1152,
+  defaultLength: 124,
+  defaultSteps: 8,
+  manualComfyUrl: '',
+} as const;
 
 /** ComfyUI 默认值。启动参数故意不含 --auto-launch，避免弹出浏览器 */
 export const COMFY_DEFAULTS = {

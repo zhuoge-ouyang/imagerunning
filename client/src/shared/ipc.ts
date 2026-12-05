@@ -13,6 +13,7 @@ import type {
   AppInfo,
   AppSettings,
   Asset,
+  CloudMachineStatus,
   ConnectionReport,
   DamagedProject,
   ExportRecord,
@@ -36,6 +37,7 @@ import type {
   SlotTarget,
   TemplatePreview,
   TemplateSummary,
+  VideoJob,
   Warning,
 } from './types';
 
@@ -148,6 +150,24 @@ export interface OptimizerTestResult {
   tookMs: number;
 }
 
+export interface VideoEnqueueInput {
+  projectId: Id;
+  /** 首帧来源：任务素材 id（如试穿结果图的 assetId） */
+  sourceAssetId: Sha256;
+  angle?: Angle | null;
+  sourceLabel?: string;
+  prompt: string;
+  width?: number;
+  height?: number;
+  length?: number;
+  steps?: number;
+  seed?: number;
+}
+
+export interface CloudAuthStartResult {
+  authUrl: string;
+}
+
 /* ------------------------------------------------------------------ */
 /* window.api                                                          */
 /* ------------------------------------------------------------------ */
@@ -166,6 +186,8 @@ export interface GarmentStudioApi {
      * 配置本身（名称、地址、模型）用 update({ optimizer: { profiles } }) 增删改；删除配置时主进程同时删掉它的密钥。
      */
     setOptimizerKey(profileId: Id, key: string | null): Promise<AppSettings>;
+    /** 只写不读：为 Nano Banana 生图保存自定义加密 API Key；传 null 清除并回退到默认密钥文件 */
+    setNanoBananaKey(key: string | null): Promise<AppSettings>;
     pickDirectory(title: string, defaultPath?: string): Promise<string | null>;
   };
   projects: {
@@ -239,6 +261,20 @@ export interface GarmentStudioApi {
     /** 把用户写的中文/零散描述润色成英文描述（不上传图片） */
     refineText(projectId: Id, garmentId: GarmentId, text: string): Promise<OptimizerSuggestion>;
   };
+  /** 云端图生视频与 PRO 6000 自动开关机管家 */
+  video: {
+    status(): Promise<CloudMachineStatus>;
+    refresh(): Promise<CloudMachineStatus>;
+    beginAuth(): Promise<CloudAuthStartResult>;
+    completeAuth(code: string): Promise<CloudMachineStatus>;
+    startMachine(): Promise<CloudMachineStatus>;
+    stopMachine(): Promise<CloudMachineStatus>;
+    restartMachine(mode: 'kernel' | 'vm'): Promise<CloudMachineStatus>;
+    listJobs(projectId?: Id): Promise<VideoJob[]>;
+    enqueue(input: VideoEnqueueInput): Promise<VideoJob>;
+    cancelJob(jobId: Id): Promise<void>;
+    openVideoFolder(projectId: Id): Promise<void>;
+  };
   /** 订阅主进程事件，返回取消订阅函数 */
   on<E extends keyof StudioEvents>(event: E, listener: (payload: StudioEvents[E]) => void): () => void;
 }
@@ -255,6 +291,8 @@ export interface StudioEvents {
   'comfy:status': ConnectionReport;
   /** 启动检查发现其他程序占用显存时推送，界面弹确认框（决策 D7） */
   'gpu:occupied': GpuScan;
+  'video:machine': CloudMachineStatus;
+  'video:jobs': { jobs: VideoJob[] };
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,6 +306,7 @@ export const IPC = {
   settingsGet: 'studio:settings.get',
   settingsUpdate: 'studio:settings.update',
   settingsSetOptimizerKey: 'studio:settings.setOptimizerKey',
+  settingsSetNanoBananaKey: 'studio:settings.setNanoBananaKey',
   settingsPickDirectory: 'studio:settings.pickDirectory',
   projectsList: 'studio:projects.list',
   projectsListDamaged: 'studio:projects.listDamaged',
@@ -303,6 +342,17 @@ export const IPC = {
   optimizerListModels: 'studio:optimizer.listModels',
   optimizerDescribeGarment: 'studio:optimizer.describeGarment',
   optimizerRefineText: 'studio:optimizer.refineText',
+  videoStatus: 'studio:video.status',
+  videoRefresh: 'studio:video.refresh',
+  videoBeginAuth: 'studio:video.beginAuth',
+  videoCompleteAuth: 'studio:video.completeAuth',
+  videoStartMachine: 'studio:video.startMachine',
+  videoStopMachine: 'studio:video.stopMachine',
+  videoRestartMachine: 'studio:video.restartMachine',
+  videoListJobs: 'studio:video.listJobs',
+  videoEnqueue: 'studio:video.enqueue',
+  videoCancelJob: 'studio:video.cancelJob',
+  videoOpenVideoFolder: 'studio:video.openVideoFolder',
 } as const;
 
 /** 事件通道：studio-event:<事件名> */
@@ -323,4 +373,9 @@ export const ASSET_PROTOCOL = 'studio-asset';
  */
 export function assetUrl(projectId: Id, assetId: Sha256, variant: 'thumb' | 'full' = 'thumb'): string {
   return `${ASSET_PROTOCOL}://local/${encodeURIComponent(projectId)}/${assetId}/${variant}`;
+}
+
+/** 生成云端视频成片播放地址：studio-asset://video/<projectId>/<fileName> */
+export function videoAssetUrl(projectId: Id, fileName: string): string {
+  return `${ASSET_PROTOCOL}://video/${encodeURIComponent(projectId)}/${encodeURIComponent(fileName)}`;
 }

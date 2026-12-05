@@ -491,6 +491,10 @@ export interface ConnectionReport {
   comfyVersion: string | null;
   /** ComfyUI 是否由本软件启动（只有本软件启动的才允许由本软件停止） */
   managedByApp: boolean;
+  /** 此次检查对应的生图引擎 */
+  engine?: ImageGenEngine;
+  /** 此次检查对应的模型名称 */
+  model?: string | null;
 }
 
 /** 其他占用显存的服务或进程（决策 D7） */
@@ -597,9 +601,184 @@ export interface OptimizerProxy {
   url: string;
 }
 
+/** 生图引擎：nanobanana 云端生图（默认）；comfy 本机 ComfyUI */
+export type ImageGenEngine = 'nanobanana' | 'comfy';
+export type NanoBananaAuthMode = 'google' | 'bearer';
+export type NanoBananaImageSize = '512' | '1K' | '2K' | '4K';
+export type NanoBananaAspectRatio =
+  | 'auto'
+  | '1:1'
+  | '3:4'
+  | '4:3'
+  | '2:3'
+  | '3:2'
+  | '4:5'
+  | '5:4'
+  | '9:16'
+  | '16:9'
+  | '21:9'
+  | '1:4'
+  | '4:1'
+  | '1:8'
+  | '8:1';
+export type NanoBananaThinkingLevel = 'auto' | 'MINIMAL' | 'MEDIUM' | 'HIGH';
+export type NanoBananaResponseMode = 'image_only' | 'text_and_image';
+
+export interface NanoBananaModelSpec {
+  id: string;
+  label: string;
+  shortLabel: string;
+  summary: string;
+  /** 空数组表示该模型仅输出固定 ~1K，不支持传 imageSize 字段 */
+  imageSizes: readonly NanoBananaImageSize[];
+  aspectRatios: readonly Exclude<NanoBananaAspectRatio, 'auto'>[];
+  /** 空数组表示该模型不支持手动传 thinkingLevel */
+  thinkingLevels: readonly Exclude<NanoBananaThinkingLevel, 'auto'>[];
+  supportsGoogleSearch: boolean;
+  maxRefImages: number;
+}
+
+/** Nano Banana 云端生图配置 */
+export interface NanoBananaSettings {
+  /** 接口地址，默认 https://generativelanguage.googleapis.com，也可填兼容 Gemini 原生格式的中转地址 */
+  baseUrl: string;
+  /** 生图模型 id，默认 gemini-nano-banana-2.1 */
+  model: string;
+  /** 鉴权方式：google 用 x-goog-api-key，bearer 用 Authorization: Bearer */
+  authMode: NanoBananaAuthMode;
+  /** 分辨率档位：512 / 1K / 2K / 4K（不支持的型号会自动省略或对齐） */
+  imageSize: NanoBananaImageSize;
+  /** 画幅比例：auto 跟随出片尺寸或模特底图，也可手选官方支持的 10/14 种比例 */
+  aspectRatio: NanoBananaAspectRatio;
+  /** 思考深度：auto 使用模型默认；MINIMAL 极速 / MEDIUM 均衡 / HIGH 深度 */
+  thinkingLevel: NanoBananaThinkingLevel;
+  /** 返回模式：image_only 仅返回图片（省文字输出费）；text_and_image 图文混合 */
+  responseMode: NanoBananaResponseMode;
+  /** 是否开启谷歌搜索增强参考（仅 2.1 / 2 支持，默认关闭） */
+  googleSearch: boolean;
+  /** 默认密钥文件路径（未保存自定义密钥时自动从此文件读取，不将密钥硬编码进源码） */
+  defaultKeyFile: string;
+  /** 单张生图超时（秒） */
+  timeoutSec: number;
+  /** 是否已保存自定义加密密钥（由主进程维护，界面改不了） */
+  hasCustomKey: boolean;
+  /** 默认密钥文件当前是否存在可读（由主进程维护，界面改不了） */
+  hasDefaultKeyFile: boolean;
+}
+
+export type CloudGpuType = 'G4' | 'H100' | 'A100' | 'L4' | 'T4';
+
+/** 云端视频机器配置（Google Colab CLI + PRO 6000 自动开关机管家） */
+export interface CloudVideoSettings {
+  /** WSL 发行版名称，默认 Ubuntu-24.04 */
+  wslDistro: string;
+  /** WSL 内 colab 可执行文件路径 */
+  colabBin: string;
+  /** 云端会话名 */
+  sessionName: string;
+  /** 显卡类型，默认 G4（NVIDIA RTX PRO 6000 96GB） */
+  gpu: CloudGpuType;
+  /** 是否申请高内存机型 */
+  highMem: boolean;
+  /** 队列清空后空闲多少分钟自动关机（0 表示跑完立即关机） */
+  idleShutdownMinutes: number;
+  /** 退出工作台时是否自动停机释放算力 */
+  autoStopOnExit: boolean;
+  /** 有视频任务入队时是否自动开机并部署 */
+  autoStartOnTask: boolean;
+  /** 默认图生视频分辨率与帧数（124 帧 ≈ 5 秒 @ 24fps） */
+  defaultWidth: number;
+  defaultHeight: number;
+  defaultLength: number;
+  defaultSteps: number;
+  /** 可选手动填写已有远程 ComfyUI 地址（留空则由管家自动通过 Colab 开机拉起） */
+  manualComfyUrl: string;
+}
+
+export type CloudMachinePhase =
+  | 'stopped'
+  | 'starting'
+  | 'bootstrapping'
+  | 'ready'
+  | 'busy'
+  | 'stopping'
+  | 'restarting'
+  | 'error';
+
+export interface CloudUsageInfo {
+  balance: number;
+  rateHourly: number;
+  activeAssignments: number;
+  fetchedAt: IsoTime;
+}
+
+export interface CloudAuthInfo {
+  authenticated: boolean;
+  email: string | null;
+  detail: string | null;
+}
+
+export interface CloudMachineStatus {
+  phase: CloudMachinePhase;
+  sessionName: string;
+  gpu: CloudGpuType;
+  highMem: boolean;
+  comfyUrl: string | null;
+  gpuDeviceName: string | null;
+  gpuVramGB: number | null;
+  usage: CloudUsageInfo | null;
+  auth: CloudAuthInfo | null;
+  /** 空闲自动关机倒计时目标时间（ISO）；null 表示未倒计时 */
+  idleShutdownAt: IsoTime | null;
+  message: string;
+  lastError: AppErrorShape | null;
+  logs: string[];
+  updatedAt: IsoTime;
+}
+
+export type VideoJobStatus =
+  | 'queued'
+  | 'starting_machine'
+  | 'uploading'
+  | 'running'
+  | 'downloading'
+  | 'done'
+  | 'failed'
+  | 'canceled';
+
+export interface VideoJob {
+  id: Id;
+  projectId: Id;
+  projectName: string;
+  angle: Angle | null;
+  sourceAssetId: Sha256 | null;
+  sourceLabel: string;
+  prompt: string;
+  width: number;
+  height: number;
+  length: number;
+  steps: number;
+  seed: number;
+  status: VideoJobStatus;
+  phaseText: string;
+  progress: number | null;
+  outputFile: string | null;
+  videoUrl: string | null;
+  durationMs: number | null;
+  error: AppErrorShape | null;
+  createdAt: IsoTime;
+  startedAt: IsoTime | null;
+  finishedAt: IsoTime | null;
+}
+
 export interface AppSettings {
   /** 任务数据目录 */
   dataDir: string;
+  imageGen: {
+    engine: ImageGenEngine;
+    nanobanana: NanoBananaSettings;
+  };
+  cloudVideo: CloudVideoSettings;
   comfy: {
     url: string;
     /** ComfyUI 安装目录（含 .venv） */

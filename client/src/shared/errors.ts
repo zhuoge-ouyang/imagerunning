@@ -50,6 +50,20 @@ export type ErrorCode =
   | 'OPTIMIZER_NETWORK'
   | 'OPTIMIZER_MODEL'
   | 'OPTIMIZER_KIND_UNSUPPORTED'
+  // Nano Banana 云端生图
+  | 'NANOBANANA_NOT_CONFIGURED'
+  | 'NANOBANANA_AUTH'
+  | 'NANOBANANA_RATE_LIMIT'
+  | 'NANOBANANA_BLOCKED'
+  | 'NANOBANANA_TIMEOUT'
+  | 'NANOBANANA_NETWORK'
+  | 'NANOBANANA_HTTP'
+  // 云端视频与机器控制
+  | 'CLOUD_AUTH_REQUIRED'
+  | 'CLOUD_CLI_ERROR'
+  | 'CLOUD_MACHINE_START_FAILED'
+  | 'CLOUD_MACHINE_STOP_FAILED'
+  | 'CLOUD_VIDEO_FAILED'
   // 其他
   | 'NOT_IMPLEMENTED'
   | 'UNKNOWN';
@@ -200,6 +214,54 @@ export const ERROR_TEXT: Record<ErrorCode, { message: string; recovery: string }
   OPTIMIZER_KIND_UNSUPPORTED: {
     message: '这种云端接口还没有接入。',
     recovery: '目前只支持「ChatGPT（OpenAI 官方）」；其他服务商会在后续版本加入。',
+  },
+  NANOBANANA_NOT_CONFIGURED: {
+    message: '还没有可用的 Nano Banana API Key。',
+    recovery: '在「全局设置 › 生图模型」里填写 API Key，或确认默认密钥文件路径存在且有效。',
+  },
+  NANOBANANA_AUTH: {
+    message: 'Nano Banana 接口拒绝了当前 API Key。',
+    recovery: '检查 API Key 是否有效、是否已开通付费，以及鉴权方式（官方选 x-goog-api-key，中转常选 Bearer）。',
+  },
+  NANOBANANA_RATE_LIMIT: {
+    message: 'Nano Banana 接口限流或余额不足。',
+    recovery: '稍后重试，或检查对应账户的额度与限流状态。',
+  },
+  NANOBANANA_BLOCKED: {
+    message: 'Nano Banana 未返回有效图片（可能触发内容审核或模型仅返回了文字）。',
+    recovery: '查看技术细节，调整提示词或参考图后重试。',
+  },
+  NANOBANANA_TIMEOUT: {
+    message: 'Nano Banana 生图超时。',
+    recovery: '检查网络与代理状态后重试，或在「全局设置」里调大单张生图超时时间。',
+  },
+  NANOBANANA_NETWORK: {
+    message: '连接不上 Nano Banana 接口地址。',
+    recovery: '国内直连谷歌通常需要代理：请确认系统代理已开启、在「提示词优化 › 代理」里配置正确，或改填中转地址。',
+  },
+  NANOBANANA_HTTP: {
+    message: 'Nano Banana 接口返回错误。',
+    recovery: '查看技术细节，核对接口地址和模型名是否正确。',
+  },
+  CLOUD_AUTH_REQUIRED: {
+    message: '云端 Colab 账号尚未登录授权。',
+    recovery: '在「云端视频」面板点击「获取谷歌授权链接」，浏览器授权后粘贴授权码完成登录即可（只需一次）。',
+  },
+  CLOUD_CLI_ERROR: {
+    message: '调用本机 WSL / Colab 命令行失败。',
+    recovery: '确认 WSL（Ubuntu-24.04）正常运行且已安装 google-colab-cli，并查看技术细节。',
+  },
+  CLOUD_MACHINE_START_FAILED: {
+    message: '云端 GPU 机器开机或部署视频服务失败。',
+    recovery: '查看云端日志与技术细节；高峰期 PRO 6000 紧缺时可稍后重试，或核对算力余额。',
+  },
+  CLOUD_MACHINE_STOP_FAILED: {
+    message: '关闭云端 GPU 机器时出错。',
+    recovery: '请点击「刷新状态」核实在线机器数，必要时到 Colab 网页端手动断开运行时避免持续扣费。',
+  },
+  CLOUD_VIDEO_FAILED: {
+    message: '云端生成视频失败。',
+    recovery: '查看技术细节或云端日志，调整提示词/分辨率后重试。',
   },
   NOT_IMPLEMENTED: {
     message: '这个功能还没有实现。',

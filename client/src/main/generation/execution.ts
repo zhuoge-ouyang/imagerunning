@@ -50,23 +50,15 @@ export async function stopPrompt(client: ComfyClient, promptId: string): Promise
   }
 }
 
-export async function fetchResult(
-  client: ComfyClient,
+export async function saveCandidateBytes(
   store: ProjectStore,
   projectId: string,
   jobId: string,
   candidateIndex: number,
-  entry: ComfyHistory,
+  bytes: Uint8Array,
   durationMs: number,
   signal?: AbortSignal,
 ): Promise<void> {
-  completedHistory(entry);
-  const image = entry.outputs?.[SAVE_NODE]?.images?.[0];
-  if (!image?.filename || typeof image.subfolder !== 'string' || image.type !== 'output') {
-    throw new StudioError(makeError('RESULT_FETCH_FAILED', 'SaveImage 节点未返回输出文件'));
-  }
-
-  const bytes = await client.view(image, signal);
   signal?.throwIfAborted();
   const id = ulid();
   // The store deduplicates image bytes by hash; the serial worker writes each candidate once.
@@ -86,6 +78,26 @@ export async function fetchResult(
     }
     job.resultIds.push(id);
   }, 'generation:result');
+}
+
+export async function fetchResult(
+  client: ComfyClient,
+  store: ProjectStore,
+  projectId: string,
+  jobId: string,
+  candidateIndex: number,
+  entry: ComfyHistory,
+  durationMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  completedHistory(entry);
+  const image = entry.outputs?.[SAVE_NODE]?.images?.[0];
+  if (!image?.filename || typeof image.subfolder !== 'string' || image.type !== 'output') {
+    throw new StudioError(makeError('RESULT_FETCH_FAILED', 'SaveImage 节点未返回输出文件'));
+  }
+
+  const bytes = await client.view(image, signal);
+  await saveCandidateBytes(store, projectId, jobId, candidateIndex, bytes, durationMs, signal);
 }
 
 export function recordedDuration(entry: ComfyHistory): number {

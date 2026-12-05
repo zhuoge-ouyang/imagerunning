@@ -20,6 +20,7 @@ test('真实模式通过 IPC 检查和复用模拟 ComfyUI', async ({}, testInfo
     const userData = join(appDir, '.dev-userdata');
     await mkdir(userData);
     await writeFile(join(userData, 'config.json'), JSON.stringify({
+      imageGen: { engine: 'comfy' },
       comfy: { url: mock.url }, gpu: { checkOnStartup: false },
     }));
     const app = await electron.launch({

@@ -7,11 +7,23 @@ import type { GenerateRequest, StudioEvents } from '@shared/ipc';
 import type { AppSettings, Id, Job, JobProgress, JobStatus, Project, QueueItem, QueueSnapshot } from '@shared/types';
 import { ComfyClient, describeError } from '../comfy/client';
 import { ComfyProgress } from '../comfy/progress';
+import type { ResolvedNanoBananaKey } from '../settings';
 import type { ProjectStore } from '../store';
-import { fetchResult, phaseForNode, recordedDuration, referenceBytes, stopPrompt } from './execution';
+import { fetchResult, phaseForNode, recordedDuration, referenceBytes, saveCandidateBytes, stopPrompt } from './execution';
+import {
+  generateNanoBananaImage,
+  NANOBANANA_WORKFLOW_ID,
+  type FetchFn,
+  type NanoBananaReference,
+} from './nanobanana';
 import { activeJob, readinessFor, requireReady } from './readiness';
 import { buildSeeds, compileSpec, validateAngle } from './spec';
 import { buildWorkflow, uploadFolder } from './workflow';
+
+export interface GenerationQueueOptions {
+  resolveNanoBananaKey?: (settings: AppSettings) => Promise<ResolvedNanoBananaKey | null>;
+  fetchImpl?: FetchFn;
+}
 
 interface QueueEntry {
   job: Job;
@@ -60,6 +72,7 @@ export class GenerationQueue {
     private readonly store: ProjectStore,
     private readonly settings: () => Promise<AppSettings>,
     private readonly publish: Publish,
+    private readonly options: GenerationQueueOptions = {},
   ) {}
 
   initialize(): Promise<void> {
@@ -99,14 +112,15 @@ export class GenerationQueue {
     }
     const requested = new Set(request.angles.map(validateAngle));
     await this.initialize();
-    const { comfy } = await this.settings();
+    const currentSettings = await this.settings();
+    const { comfy, imageGen } = currentSettings;
     const jobs: Job[] = [];
     // Recheck on the same draft that receives the jobs, so concurrent enqueue calls cannot duplicate an angle.
     const project = await this.store.mutate(projectId, (draft) => {
-      const readiness = readinessFor(this.withLiveJobStatus(draft), comfy.model);
+      const readiness = readinessFor(this.withLiveJobStatus(draft), comfy.model, imageGen);
       const createdAt = new Date().toISOString();
       for (const angle of ANGLES.filter((value) => requested.has(value))) {
-        const { spec } = compileSpec(draft, angle, comfy.model);
+        const { spec } = compileSpec(draft, angle, comfy.model, imageGen);
         requireReady(readiness, spec);
         spec.seeds = buildSeeds(draft.output, request.candidates ?? draft.output.candidates);
         jobs.push({
@@ -259,13 +273,22 @@ export class GenerationQueue {
       if (recoveryDeadline !== undefined && Date.now() >= recoveryDeadline) {
         throw new StudioError(makeError('COMFY_UNREACHABLE', '启动后已等待 ComfyUI 恢复 30 分钟'));
       }
-      const { comfy } = await this.settings();
+      const currentSettings = await this.settings();
+      const { comfy } = currentSettings;
       signal.throwIfAborted();
-      const client = new ComfyClient(comfy.url);
-      if (entry.job.status === 'queued') {
-        await this.execute(entry, client, comfy.jobTimeoutSec);
+      if (entry.job.spec.workflowId === NANOBANANA_WORKFLOW_ID) {
+        if (entry.job.status === 'queued') {
+          await this.executeNanoBanana(entry, currentSettings);
+        } else {
+          throw new StudioError(makeError('COMFY_INTERRUPTED', '程序重启后，之前的云端 Nano Banana 生图任务已中断，请重新生成。'));
+        }
       } else {
-        await this.recover(entry, client);
+        const client = new ComfyClient(comfy.url);
+        if (entry.job.status === 'queued') {
+          await this.execute(entry, client, comfy.jobTimeoutSec);
+        } else {
+          await this.recover(entry, client);
+        }
       }
     } catch (error) {
       if (!signal.aborted && recoveryDeadline !== undefined && appError(error).code === 'COMFY_UNREACHABLE' &&
@@ -276,6 +299,54 @@ export class GenerationQueue {
       if (!signal.aborted || error !== signal.reason) this.recordFailure(entry, null, error);
     }
     await this.finish(entry, signal.aborted ? 'canceled' : undefined);
+  }
+
+  private async executeNanoBanana(entry: QueueEntry, currentSettings: AppSettings): Promise<void> {
+    const { id, projectId, spec } = entry.job;
+    const signal = entry.controller.signal;
+    const keyInfo = this.options.resolveNanoBananaKey ? await this.options.resolveNanoBananaKey(currentSettings) : null;
+    if (!keyInfo) {
+      throw new StudioError(makeError('NANOBANANA_NOT_CONFIGURED'));
+    }
+
+    await this.update(entry, (job) => {
+      job.status = 'preparing';
+      job.startedAt = new Date().toISOString();
+    });
+    this.progress(entry, 0, 'upload');
+    const project = await this.store.get(projectId);
+    const references: NanoBananaReference[] = [];
+    for (const input of spec.inputs) {
+      signal.throwIfAborted();
+      const { data, mime } = await referenceBytes(this.store, project, input, signal);
+      references.push({ picture: input.picture, label: input.label, data, mime });
+    }
+
+    await this.update(entry, (job) => { job.status = 'running'; });
+    for (const candidateIndex of spec.seeds.keys()) {
+      signal.throwIfAborted();
+      const started = Date.now();
+      try {
+        this.progress(entry, candidateIndex, 'sample', 1, 1);
+        const bytes = await generateNanoBananaImage({
+          settings: currentSettings.imageGen.nanobanana,
+          key: keyInfo.key,
+          proxy: currentSettings.optimizer.proxy,
+          prompt: spec.prompt,
+          references,
+          width: spec.width,
+          height: spec.height,
+          signal,
+          fetchImpl: this.options.fetchImpl,
+        });
+        signal.throwIfAborted();
+        this.progress(entry, candidateIndex, 'fetch');
+        await saveCandidateBytes(this.store, projectId, id, candidateIndex, bytes, Date.now() - started, signal);
+      } catch (error) {
+        if (signal.aborted && error === signal.reason) throw error;
+        this.recordFailure(entry, candidateIndex, error);
+      }
+    }
   }
 
   private async execute(entry: QueueEntry, client: ComfyClient, timeoutSec: number): Promise<void> {

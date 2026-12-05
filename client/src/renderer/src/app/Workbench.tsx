@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Download, Plus } from 'lucide-react';
-import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS } from '@shared/constants';
+import { ANGLES, ANGLE_LABEL, DOUBLE_OUTFITS, getNanoBananaModelSpec, NANOBANANA_MODELS } from '@shared/constants';
 import { makeError, StudioError } from '@shared/errors';
 import type { DeepPartial, EditCommand } from '@shared/ipc';
-import type { Angle, AppSettings, DamagedProject, GpuScan, Id, OutfitType, Project } from '@shared/types';
+import type {
+  Angle,
+  AppSettings,
+  DamagedProject,
+  GpuScan,
+  Id,
+  NanoBananaAspectRatio,
+  NanoBananaImageSize,
+  NanoBananaSettings,
+  NanoBananaThinkingLevel,
+  OutfitType,
+  Project,
+} from '@shared/types';
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Toast } from '../components/controls';
 import { ReferenceInspection, ReferenceMatrix } from '../features/assets/ReferenceMatrix';
 import { GpuDialog } from '../features/connection/GpuDialog';
@@ -19,6 +31,7 @@ import { PreviewCard } from '../features/review/PreviewCard';
 import { RepairDialog, VersionHistory } from '../features/review/ReviewDialogs';
 import { includesFront, selectedResult, staleReasons, withFrontReference } from '../features/review/reviewState';
 import { useReviewNotifications } from '../features/review/useReviewNotifications';
+import { CloudVideoDialog } from '../features/video/CloudVideoDialog';
 import { TopBar } from '../layout/TopBar';
 import styles from '../layout/workbench.module.css';
 import { activateProject, connectWorkbench, openProject, refreshDamagedProjects, reportFailure, showProject, useWorkbench } from '../state/workbench';
@@ -28,6 +41,7 @@ import { useProjectSpecs } from './useProjectSpecs';
 
 type Modal =
   | { type: 'settings' | 'new' | 'duplicate' | 'compare' | 'gpu' | 'export' }
+  | { type: 'cloudVideo'; angle: Angle | null }
   | { type: 'repair' | 'history'; angle: Angle }
   | { type: 'confirm'; title: string; description: string; action: string; run: () => void }
   | { type: 'image'; src: string; label: string };
@@ -54,7 +68,7 @@ function previewApproved(project: Project): Project {
 }
 
 export function Workbench() {
-  const { project: opened, projects, damaged, opening, angle, slot, info, settings, queue, progress, connection, failure,
+  const { project: opened, projects, damaged, opening, angle, slot, info, settings, queue, progress, connection, cloudMachine, videoJobs, failure,
     initialized, gpuScan, selectAngle, selectSlot } = useWorkbench();
   const [modal, setModal] = useState<Modal | null>(null);
   const [commonTab, setCommonTab] = useState(false);
@@ -72,7 +86,7 @@ export function Workbench() {
   const approvedScene = opened !== null && opened.id === approvedSceneId;
   const project = useMemo(() => opened && approvedScene ? previewApproved(opened) : opened, [opened, approvedScene]);
   const activity = queue.items.filter((item) => item.projectId === opened?.id)
-    .map(({ jobId, status }) => `${jobId}:${status}`).join(',') + JSON.stringify(settings?.comfy.model);
+    .map(({ jobId, status }) => `${jobId}:${status}`).join(',') + JSON.stringify([settings?.comfy.model, settings?.imageGen]);
   const specs = useProjectSpecs(opened, initialized, activity);
   const ready = specs?.readiness?.readyAngles ?? [];
   const blockers = ANGLES.flatMap((item) => specs?.readiness?.angles[item].blockers ?? []);
@@ -217,9 +231,43 @@ export function Workbench() {
     useWorkbench.setState({ gpuScan });
   }
 
-  function saveSettings(patch: DeepPartial<AppSettings>) {
+  function updateNanoBananaQuick(patch: Partial<NanoBananaSettings>) {
+    if (!settings) return;
+    const merged: NanoBananaSettings = { ...settings.imageGen.nanobanana, ...patch };
+    const spec = getNanoBananaModelSpec(merged.model);
+    if (spec.imageSizes.length > 0 && !spec.imageSizes.includes(merged.imageSize)) {
+      merged.imageSize = spec.imageSizes.includes('2K') ? '2K' : spec.imageSizes[0]!;
+    }
+    if (merged.aspectRatio !== 'auto' && !spec.aspectRatios.includes(merged.aspectRatio)) {
+      merged.aspectRatio = 'auto';
+    }
+    if (merged.thinkingLevel !== 'auto' && !spec.thinkingLevels.includes(merged.thinkingLevel)) {
+      merged.thinkingLevel = 'auto';
+    }
+    if (!spec.supportsGoogleSearch) merged.googleSearch = false;
+
+    void run('更新生图参数失败', async () => {
+      const next = await window.api.settings.update({
+        imageGen: {
+          nanobanana: {
+            model: merged.model,
+            imageSize: merged.imageSize,
+            aspectRatio: merged.aspectRatio,
+            thinkingLevel: merged.thinkingLevel,
+            googleSearch: merged.googleSearch,
+          },
+        },
+      });
+      useWorkbench.setState({ settings: next });
+    });
+  }
+
+  function saveSettings(patch: DeepPartial<AppSettings>, nanoBananaKey?: string | null) {
     void run('保存设置失败', async () => {
-      const next = await window.api.settings.update(patch);
+      let next = await window.api.settings.update(patch);
+      if (!demo && nanoBananaKey !== undefined) {
+        next = await window.api.settings.setNanoBananaKey(nanoBananaKey);
+      }
       useWorkbench.setState({ settings: next });
       if (demo) {
         close();
@@ -310,6 +358,9 @@ export function Workbench() {
   } else if (modal?.type === 'settings' && settings) {
     overlay = <SettingsDialog settings={settings} demo={demo} connection={connection} failure={forModal} busy={busy} close={close}
       onCheck={checkConnection} onScan={() => void run('检查显存失败', checkGpu)} onSave={saveSettings} />;
+  } else if (modal?.type === 'cloudVideo' && settings) {
+    overlay = <CloudVideoDialog project={project} initialAngle={modal.angle} settings={settings} machine={cloudMachine}
+      jobs={videoJobs} failure={forModal} demo={demo} close={close} />;
   } else if (modal?.type === 'new') {
     overlay = <ProjectDialog key="new" close={close} busy={busy} failure={forModal} onCreate={(input) =>
       void run('新建任务失败', async () => { setApprovedSceneId(undefined); const project = await window.api.projects.create(input); close(); await activateProject(project); })} />;
@@ -346,10 +397,13 @@ export function Workbench() {
   }
 
   return <div className={styles.shell}>
-    <TopBar project={project} projects={projects} damaged={damaged} opening={opening} connection={connection} queue={queue} demo={demo}
+    <TopBar project={project} projects={projects} damaged={damaged} opening={opening} engine={settings?.imageGen.engine}
+      connection={connection} cloudPhase={cloudMachine?.phase} queue={queue} demo={demo}
       preview={preview} onOpen={(id) => void switchProject(id)} onNew={() => open({ type: 'new' })}
       onDuplicate={() => open({ type: 'duplicate' })} onRestore={restoreDamaged} onRemoveDamaged={removeDamaged}
-      onOutfit={changeOutfit} onSettings={() => {
+      onOutfit={changeOutfit} onCloudVideo={() => {
+        if (settings) open({ type: 'cloudVideo', angle: null });
+      }} onSettings={() => {
         if (settings) open({ type: 'settings' });
       }} />
     {((failure && !gpuScan && !modal) || notice) && <div className={`${styles.notification} ${styles.noticeStack}`}>
@@ -390,7 +444,8 @@ export function Workbench() {
               onHistory={() => { changeAngle(item); open({ type: 'history', angle: item }); }}
               onApprove={() => edit({ type: 'setReview', angle: item, review: 'approved' })} onRegenerate={() => generate([item])}
               onCancel={(id) => void run('取消作业失败', () => window.api.generation.cancel(id))}
-              onCompare={() => { changeAngle(item); open({ type: 'compare' }); }} />;
+              onCompare={() => { changeAngle(item); open({ type: 'compare' }); }}
+              onMakeVideo={() => { changeAngle(item); if (settings) open({ type: 'cloudVideo', angle: item }); }} />;
           })}
         </div>
         <PromptPanel key={project.id} project={project} angle={angle} editor={promptEditor}
@@ -399,6 +454,43 @@ export function Workbench() {
           canOptimize={!opening && !busy && !!readyOptimizerProfile(settings?.optimizer)}
           onOptimize={(action, garmentId, text) => optimizer.start(action, project.id, garmentId, text)} />
         <div className={styles.bottom}>
+          {settings?.imageGen.engine === 'nanobanana' && (() => {
+            const nb = settings.imageGen.nanobanana;
+            const nbSpec = getNanoBananaModelSpec(nb.model);
+            const isPreset = NANOBANANA_MODELS.some((m) => m.id === nb.model);
+            return <div className={styles.nbQuickBar} aria-label="Nano Banana 快捷参数">
+              <select aria-label="快捷生图模型" title={nbSpec.summary} disabled={busy} value={nb.model}
+                onChange={(event) => updateNanoBananaQuick({ model: event.currentTarget.value })}>
+                {!isPreset && <option value={nb.model}>{nb.model}</option>}
+                {NANOBANANA_MODELS.map((m) => <option key={m.id} value={m.id}>{m.shortLabel}</option>)}
+              </select>
+              {nbSpec.imageSizes.length > 0 && (
+                <select aria-label="快捷画质" title="输出画质分辨率档位" disabled={busy}
+                  value={nbSpec.imageSizes.includes(nb.imageSize) ? nb.imageSize : nbSpec.imageSizes[0]}
+                  onChange={(event) => updateNanoBananaQuick({ imageSize: event.currentTarget.value as NanoBananaImageSize })}>
+                  {nbSpec.imageSizes.map((sz) => <option key={sz} value={sz}>{sz === '512' ? '512px' : sz}</option>)}
+                </select>
+              )}
+              <select aria-label="快捷比例" title="输出画幅比例" disabled={busy}
+                value={nb.aspectRatio === 'auto' || nbSpec.aspectRatios.includes(nb.aspectRatio) ? nb.aspectRatio : 'auto'}
+                onChange={(event) => updateNanoBananaQuick({ aspectRatio: event.currentTarget.value as NanoBananaAspectRatio })}>
+                <option value="auto">比例:自动</option>
+                {nbSpec.aspectRatios.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+              {nbSpec.thinkingLevels.length > 0 && (
+                <select aria-label="快捷思考深度" title="模型思考深度（复杂蕾丝/双件套建议选深度）" disabled={busy}
+                  value={nb.thinkingLevel === 'auto' || nbSpec.thinkingLevels.includes(nb.thinkingLevel) ? nb.thinkingLevel : 'auto'}
+                  onChange={(event) => updateNanoBananaQuick({ thinkingLevel: event.currentTarget.value as NanoBananaThinkingLevel })}>
+                  <option value="auto">思考:默认</option>
+                  {nbSpec.thinkingLevels.map((lv) => (
+                    <option key={lv} value={lv}>
+                      {lv === 'MINIMAL' ? '思考:极速' : lv === 'MEDIUM' ? '思考:均衡' : '思考:深度'}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>;
+          })()}
           {waitingCount(queue, project.id) > 0 && <span role="status">等待 ComfyUI 恢复</span>}
           {actualDemoJob && <span data-testid="gen-status" className={styles.srOnly} role="status">
             {actualDemoJob.status === 'done' ? '背面已完成' : actualDemoJob.status === 'running' ? '背面生成中'

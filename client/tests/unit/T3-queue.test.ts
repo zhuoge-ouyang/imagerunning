@@ -71,6 +71,7 @@ describe('T3 全局串行队列 × 模拟 ComfyUI', () => {
     mock = await startMockComfy({ port: 0, dir: join(dir, 'comfy'), durationMs: 100 });
     store = new MemoryProjectStore([], { rootDir: join(dir, 'projects') });
     settings = defaultSettings({ dataDir: dir, comfyInstallDir: '' });
+    settings.imageGen.engine = 'comfy';
     settings.comfy.url = mock.url;
     settings.comfy.jobTimeoutSec = 5;
     progress = [];

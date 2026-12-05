@@ -1,17 +1,29 @@
-import { ChevronDown, Copy, ListOrdered, Plus, Settings } from 'lucide-react';
+import { ChevronDown, Copy, ListOrdered, Plus, Settings, Video } from 'lucide-react';
 import { ANGLE_LABEL, DOUBLE_OUTFITS, OUTFIT_LABEL, SINGLE_OUTFITS } from '@shared/constants';
 import { assetUrl } from '@shared/ipc';
-import type { ConnectionReport, DamagedProject, Id, OutfitType, Project, ProjectSummary, QueueSnapshot } from '@shared/types';
+import type {
+  CloudMachinePhase,
+  ConnectionReport,
+  DamagedProject,
+  Id,
+  ImageGenEngine,
+  OutfitType,
+  Project,
+  ProjectSummary,
+  QueueSnapshot,
+} from '@shared/types';
 import { Button, Popup } from '../components/controls';
 import styles from './workbench.module.css';
 
-export function TopBar({ project, projects, damaged, opening, connection, queue, demo, onOpen, onNew, onDuplicate,
-  onRestore, onRemoveDamaged, onOutfit, onSettings, preview }: {
+export function TopBar({ project, projects, damaged, opening, engine, connection, cloudPhase, queue, demo, onOpen, onNew, onDuplicate,
+  onRestore, onRemoveDamaged, onOutfit, onSettings, onCloudVideo, preview }: {
   project: Project | null;
   projects: ProjectSummary[];
   damaged: DamagedProject[];
   opening: Id | null;
+  engine?: ImageGenEngine;
   connection: ConnectionReport | null;
+  cloudPhase?: CloudMachinePhase;
   queue: QueueSnapshot;
   demo: boolean;
   onOpen: (id: Id) => void;
@@ -21,12 +33,16 @@ export function TopBar({ project, projects, damaged, opening, connection, queue,
   onRemoveDamaged: (item: DamagedProject) => void;
   onOutfit: (outfit: OutfitType) => void;
   onSettings: () => void;
+  onCloudVideo: () => void;
   preview: React.ReactNode;
 }) {
   const outfit = project?.outfitType;
   const double = outfit !== undefined && DOUBLE_OUTFITS.includes(outfit);
   const status = connection ? (connection.ok ? '已连接' : '连接异常') : '未检查';
   const dotClass = connection ? (connection.ok ? styles.online : styles.offline) : '';
+  const isNanoBanana = (engine ?? connection?.engine) === 'nanobanana';
+  const engineTitle = isNanoBanana ? `Nano Banana · ${status}` : `ComfyUI · ${status}`;
+  const engineLabel = isNanoBanana ? '云端生图 · Nano Banana' : '本地模型 · ComfyUI';
   const activeQueue = queue.items.filter(({ status }) => status === 'queued' || status === 'preparing' || status === 'running');
 
   return <header className={styles.topBar}>
@@ -57,9 +73,9 @@ export function TopBar({ project, projects, damaged, opening, connection, queue,
         </>}
       </Popup>
     </div>
-    <Button variant="text" className={styles.connection} onClick={onSettings} title={`ComfyUI · ${status}`}>
+    <Button variant="text" className={styles.connection} onClick={onSettings} title={engineTitle}>
       <span className={`${styles.dot} ${dotClass}`} aria-hidden="true" />
-      <span>本地模型 · ComfyUI</span>
+      <span>{engineLabel}</span>
       <span className={styles.srOnly}>{status}</span>
     </Button>
     <div className={styles.outfit} aria-label="服装组合">
@@ -86,6 +102,10 @@ export function TopBar({ project, projects, damaged, opening, connection, queue,
           <span>{item.status === 'queued' ? '排队' : '生成中'}</span>
         </div>) : <div className={styles.queueRow}>暂无排队或生成中的作业</div>}
       </Popup>
+      <Button onClick={onCloudVideo} title={cloudPhase === 'ready' || cloudPhase === 'busy' ? '云端 PRO 6000 运行中（计费中）' : '打开云端图生视频与自动开关机管家'}>
+        <span className={`${styles.dot} ${cloudPhase === 'ready' || cloudPhase === 'busy' ? styles.online : cloudPhase === 'error' ? styles.offline : ''}`} aria-hidden="true" />
+        <Video size={16} />云端视频
+      </Button>
       <Button onClick={onSettings}><Settings size={17} />全局设置</Button>
     </div>
   </header>;

@@ -14,6 +14,7 @@ import { isDemo } from './paths';
 import * as prompt from './prompt';
 import * as settingsService from './settings';
 import { getStore } from './store';
+import * as video from './video';
 
 export type MainBackend = Omit<GarmentStudioApi, 'on'>;
 
@@ -38,6 +39,7 @@ export function createRealBackend(): MainBackend {
       get: () => settingsService.getSettings(),
       update: (patch) => settingsService.updateSettings(patch),
       setOptimizerKey: (profileId, key) => settingsService.setOptimizerKey(profileId, key),
+      setNanoBananaKey: (key) => settingsService.setNanoBananaKey(key),
       pickDirectory: (title, defaultPath) => settingsService.pickDirectory(title, defaultPath),
     },
     projects: {
@@ -86,6 +88,19 @@ export function createRealBackend(): MainBackend {
       listModels: (profileId) => optimizer.listModels(profileId),
       describeGarment: (projectId, garmentId, hint) => optimizer.describeGarment(projectId, garmentId, hint),
       refineText: (projectId, garmentId, text) => optimizer.refineText(projectId, garmentId, text),
+    },
+    video: {
+      status: () => video.status(),
+      refresh: () => video.refresh(),
+      beginAuth: () => video.beginAuth(),
+      completeAuth: (code) => video.completeAuth(code),
+      startMachine: () => video.startMachine(),
+      stopMachine: () => video.stopMachine(),
+      restartMachine: (mode) => video.restartMachine(mode),
+      listJobs: (projectId) => video.listJobs(projectId),
+      enqueue: (input) => video.enqueue(input),
+      cancelJob: (jobId) => video.cancelJob(jobId),
+      openVideoFolder: (projectId) => video.openVideoFolder(projectId),
     },
   };
 }

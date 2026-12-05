@@ -4,7 +4,7 @@
 import { rmSync } from 'node:fs';
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu } from 'electron';
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { createRealBackend, type MainBackend } from './backend';
 import { initializeComfy } from './comfy';
 import { initializeGeneration } from './generation';
@@ -16,6 +16,7 @@ import { devUserDataDir, isDemo, resourcesDir } from './paths';
 import { handleAssetProtocol, registerAssetSchemePrivileges } from './protocol';
 import { setStore } from './store';
 import { MemoryProjectStore } from './store/memory';
+import { shutdownCloudVideoOnExit } from './video';
 
 const APP_TITLE = '服装换装工作台';
 
@@ -125,8 +126,13 @@ function createMainWindow(): BrowserWindow {
     win.show();
   });
 
-  // 页面不能自行打开新窗口
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // 页面不能自行打开新窗口；仅允许谷歌 OAuth 授权链接在系统浏览器中打开
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/accounts\.google\.com\//i.test(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
 
   const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devServerUrl) {
@@ -177,6 +183,16 @@ if (!app.requestSingleInstanceLock()) {
       );
       app.quit();
     });
+
+  let quittingAfterCloudStop = false;
+  app.on('before-quit', (event) => {
+    if (isDemo() || quittingAfterCloudStop) return;
+    quittingAfterCloudStop = true;
+    event.preventDefault();
+    void shutdownCloudVideoOnExit().finally(() => {
+      app.quit();
+    });
+  });
 
   app.on('window-all-closed', () => {
     app.quit();
